@@ -198,19 +198,22 @@ def run_dedup(conn) -> dict:
     for lid in listings:
         comps[uf.find(lid)].append(lid)
 
-    stats = {"listings": len(listings), "edges": len(edges), "properties_multi": 0, "merged": 0}
-    for members in comps.values():
+    stats = {"listings": len(listings), "edges": len(edges), "properties_multi": 0, "merged": 0, "split": 0}
+    claimed: set[int] = set()
+    # Biggest components first, so when a property splits the larger part keeps its id.
+    for members in sorted(comps.values(), key=lambda m: (-len(m), min(m))):
         existing = sorted({listings[m]["property_id"] for m in members if listings[m]["property_id"]})
-        if existing:
-            pid = existing[0]
+        free = [p for p in existing if p not in claimed]
+        if free:
+            pid = free[0]
         else:
+            if existing:
+                stats["split"] += 1
             pid = conn.execute("INSERT INTO property DEFAULT VALUES RETURNING id").fetchone()["id"]
-        for old in existing[1:]:
-            # keep your marks when two properties merge
-            conn.execute("UPDATE user_mark SET property_id=%s WHERE property_id=%s AND NOT EXISTS "
-                         "(SELECT 1 FROM user_mark WHERE property_id=%s)", (pid, old, pid))
-            conn.execute("DELETE FROM property_link WHERE property_id=%s", (old,))
-            stats["merged"] += 1
+        claimed.add(pid)
+        stats["merged"] += max(0, len(free) - 1)
+        # NB: user_mark belongs to the dashboard (hard rule); marks on a merged-away property stay on
+        # that property id, which is kept alive below while a mark references it.
         for m in members:
             score, ev = best.get(m, (1.0, {"single": True}))
             conn.execute("UPDATE listing SET property_id=%s WHERE id=%s", (pid, m))

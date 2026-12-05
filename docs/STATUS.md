@@ -13,6 +13,10 @@ _Last updated: 2026-12-05_
   12 photos. All HTTP 200, no blocks. Land area parsing correct on all 15.
 - Expired ads keep state=AD_STATE_PUBLIC; only isExpired=true marks them (seen on ad id 1).
 
+## In progress
+- 25 km scope (decision 0003): code + GeoNames places.csv done; raion option ids for Hîncești and
+  Dubăsari still to look up on 999 (feature 7 options), then add to config.RAIONS.
+
 ## Next
 1. Re-sweep with the sale-only filter (added after the first run; the first land sweep stored all offer
    types: rows with offer_type_id != 776 stay in the DB but are no longer refreshed).

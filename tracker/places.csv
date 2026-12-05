@@ -1,7 +1,289 @@
 geonameid,name,asciiname,ro_names,lat,lon,admin1_name,km
-0,Bubuieci,Bubuieci,Bubuieci,47.0,28.95,Chisinau,9.2
-0,Durlesti,Durlesti,Durlești,47.02,28.76,Chisinau,5.3
-0,Hincesti,Hincesti,Hîncești,46.83,28.59,Hincesti,28.3
-0,Logănești,Loganesti,Logănești,47.17,28.95,Criuleni,16.9
-0,Logănești,Loganesti,Logănești,46.85,28.62,Hincesti,25.6
-0,Bulboaca,Bulboaca,Bulboaca,46.89,29.30,Anenii Noi,39.4
+829670,Centru,Centru,,47.006,28.838,Chișinău Municipality,2.1
+618525,Buiucani,Buiucani,,47.02513,28.79745,Chișinău Municipality,2.6
+618426,Chisinau,Chisinau,Chişinău|Chișinău|Kişinev,47.00902,28.85938,Chișinău Municipality,2.7
+10193047,Ckulyanskaya Rogatka,Ckulyanskaya Rogatka,,47.04104,28.79512,Chișinău Municipality,3.4
+617484,Rîşcani,Riscani,Pretura Rîşcani|Rîşcani,47.05309,28.86396,Chișinău Municipality,4.0
+618630,Otovaska-Byk,Otovaska-Byk,Atavaska-Bîc,47.01115,28.88772,Chișinău Municipality,4.5
+618530,Sectorul Botanica,Sectorul Botanica,,46.987,28.859,Chișinău Municipality,4.6
+617695,Ciocana,Ciocana,,47.03278,28.89972,Chișinău Municipality,5.2
+618356,Durleşti,Durlesti,Dudeşti|Durleşti,47.02156,28.76303,Chișinău Municipality,5.3
+618054,Codru,Codru,,46.97648,28.819,Chișinău Municipality,5.4
+618127,Cartuşe,Cartuse,,47.01583,28.74111,Chișinău Municipality,7.0
+13733027,Dumbrava,Dumbrava,,47.04464,28.7405,Strășeni,7.3
+865514,Costiujeni,Costiujeni,,46.955,28.82944,Chișinău Municipality,7.7
+618240,Grătieşti,Gratiesti,Grătieşti,47.09855,28.82478,Chișinău Municipality,8.3
+829808,Cheltuitori,Cheltuitori,,47.06507,28.92464,Chișinău Municipality,8.3
+617317,Stăuceni,Stauceni,Stăuceni,47.09643,28.86791,Chișinău Municipality,8.4
+829807,Buneţi,Buneti,Buneţi,47.08337,28.90945,Chișinău Municipality,8.8
+618281,Ghidighici,Ghidighici,,47.09428,28.77299,Chișinău Municipality,9.0
+824134,Vatra,Vatra,,47.0746,28.73685,Chișinău Municipality,9.1
+618501,Bubuieci,Bubuieci,,46.98658,28.93993,Chișinău Municipality,9.2
+617234,Tohatin,Tohatin,,47.06203,28.94473,Chișinău Municipality,9.5
+618045,Coloniţa,Colonita,Coloniţa,47.04238,28.95666,Chișinău Municipality,9.6
+618196,Ialoveni,Ialoveni,,46.94357,28.78153,Ialoveni,9.8
+829658,Piatra Albă,Piatra Alba,Piatra Albă,46.93316,28.81857,Ialoveni,10.2
+829664,Bîc,Bic,Bîc,46.965,28.93727,Chișinău Municipality,10.4
+829666,Băcioii Noi,Bacioii Noi,Băcioii Noi,46.955,28.92722,Chișinău Municipality,10.6
+618219,Hulboaca,Hulboaca,,47.11911,28.79755,Chișinău Municipality,10.8
+617159,Valea Coloniţei,Valea Colonitei,Valea Coloniţei,47.02338,28.97812,Criuleni,11.1
+864974,Humuleşti,Humulesti,Humuleşti|Humuleştii Noi,46.99648,28.97645,Chișinău Municipality,11.4
+617686,Goianul Nou,Goianul Nou,,47.11721,28.89984,Chișinău Municipality,11.5
+618401,Dănceni,Danceni,Dănceni,46.96372,28.70567,Ialoveni,11.7
+7730787,Hruşeva,Hruseva,,47.10253,28.94006,,11.9
+618101,Hatmana,Hatmana,,46.97083,28.97028,Chișinău Municipality,12.0
+829806,Ceroborta,Ceroborta,,47.09441,28.95245,Chișinău Municipality,12.0
+829805,Cruzeşti,Cruzesti,Cruzeşti,47.07969,28.97297,Chișinău Municipality,12.3
+617380,Sociteni,Sociteni,,46.94188,28.72162,Ialoveni,12.4
+618523,Brăila,Braila,Brăila,46.91233,28.84293,Ialoveni,12.5
+824153,Ciorescu,Ciorescu,,47.13,28.88937,Chișinău Municipality,12.5
+829665,Dolinnoe,Dolinnoe,,47.02412,28.9967,Criuleni,12.5
+617211,Truşeni,Truseni,Truşeni,47.07164,28.68081,Chișinău Municipality,12.6
+617756,Nimoreni,Nimoreni,,47.00731,28.66768,Ialoveni,12.6
+617152,Valea Satului,Valea Satului,,47.03657,29.00223,Criuleni,12.9
+617965,Cricova,Cricova,,47.13835,28.86156,Chișinău Municipality,12.9
+829809,Măgdăceşti,Magdacesti,Măgdăceşti,47.14164,28.82426,Criuleni,13.0
+617221,Străisteni,Straisteni,Străisteni,46.90629,28.85782,Chișinău Municipality,13.3
+617851,Mileştii Mici,Milestii Mici,Mileştii Mici,46.90644,28.80233,Ialoveni,13.3
+618627,Băcioi,Bacioi,Băcioi|Băcioiu,46.91404,28.89908,Chișinău Municipality,13.3
+617966,Goian,Goian,,47.13415,28.90945,Chișinău Municipality,13.5
+617288,Suruceni,Suruceni,,46.97911,28.66331,Ialoveni,13.8
+618496,Budeşti,Budesti,Budeşti,47.06601,29.00461,Chișinău Municipality,13.8
+617866,Maximovca,Maximovca,,47.00948,29.01664,Anenii Noi,14.1
+618342,Făureşti,Fauresti,Făureşti,47.14571,28.89632,Chișinău Municipality,14.3
+617474,Sagaidac,Sagaidac,,47.02609,29.02755,Anenii Noi,14.8
+618420,Ciopleni,Ciopleni,,47.13053,28.95091,Criuleni,14.8
+829897,Sagaidacul de Sus,Sagaidacul de Sus,,47.04803,29.02473,Criuleni,14.8
+829654,Frumuşica,Frumusica,Frumuşica,46.89819,28.90239,Chișinău Municipality,15.0
+617406,Sireţi,Sireti,Sireţ|Sireţi,47.13407,28.71369,Strășeni,15.1
+617982,Cojușna,Cojusna,Cojuşna,47.09459,28.66188,Strășeni,15.1
+617856,Malcoci,Malcoci,,47.02583,28.63151,Ialoveni,15.2
+618373,Drăsliceni,Drasliceni,Drăsliceni,47.15698,28.78154,Criuleni,15.2
+617507,Revaca,Revaca,Răvaca,46.90906,28.94214,Chișinău Municipality,15.3
+618221,Hruşova,Hrusova,Gruşeva|Hruşova,47.13637,28.95168,Criuleni,15.4
+618332,Floreni,Floreni,,46.93709,28.99201,Anenii Noi,15.5
+829804,Chetroasa,Chetroasa,,47.12206,28.97958,Criuleni,15.6
+617279,Sîngera,Singera,Sângera|Sîngera,46.91557,28.96673,Chișinău Municipality,15.8
+829810,Ratuş,Ratus,Ratuş,47.1667,28.80748,Criuleni,15.9
+617129,Bălţata de Sus,Baltata de Sus,Bălţata de Sus,47.0658,29.03504,Chișinău Municipality,16.0
+617621,Paşcani,Pascani,Paşcani,47.16967,28.8325,Criuleni,16.1
+829895,Mărdăreuca,Mardareuca,Mărdăreuca,47.11765,29.00325,Criuleni,16.6
+618604,Bălţata,Baltata,Bălţata,47.05255,29.04835,Criuleni,16.7
+617890,Logăneşti,Loganesti,Logăneşti,47.17355,28.7873,Criuleni,16.9
+618592,Boşcana,Boscana,Boşcana,47.12802,29.00103,Criuleni,17.2
+617675,Ruseştii Noi,Rusestii Noi,Ruseştii Noi|Ruseştii-Noui,46.92755,28.65115,Ialoveni,17.5
+617815,Micăuţi,Micauti,Micăuţi,47.17058,28.74798,Strășeni,17.5
+617399,Scoreni,Scoreni,,47.06824,28.60794,Strășeni,17.7
+617494,Roşcani,Roscani,Roşcani,47.14809,28.67769,Strășeni,18.1
+829815,Karpino,Karpino,,46.99083,28.59889,Ialoveni,18.1
+617822,Mereni,Mereni,,46.96278,29.05599,Anenii Noi,18.3
+618597,Bardar,Bardar,Bărdaru,46.90273,28.66982,Ialoveni,18.3
+617060,Zăicana,Zaicana,Zăicana,47.16799,28.95278,Criuleni,18.4
+618001,Costeşti,Costesti,Costeşti,46.86549,28.76235,Ialoveni,18.5
+617557,Pojăreni,Pojareni,Pojăreni,46.88707,28.69128,Ialoveni,18.7
+617848,Manoileşti,Manoilesti,,46.95917,28.60222,Ialoveni,18.9
+617276,Syruchan,Syruchan,,47.1075,29.05444,Chișinău Municipality,19.2
+617141,Văsieni,Vasieni,Văsieni,46.96666,28.59216,Ialoveni,19.3
+618010,Coşerniţa,Cosernita,Coşerniţa,47.11903,29.04666,Criuleni,19.3
+829896,Văduleni,Vaduleni,Văduleni,47.0706,29.0782,Chișinău Municipality,19.3
+618108,Chetrosu,Chetrosu,,46.92152,29.03815,Chișinău Municipality,19.4
+617323,Ruseştii Vechi,Rusestii Vechi,Ruseştii Vechi,46.91943,28.62523,Hînceşti,19.6
+829656,Dobrogea,Dobrogea,,46.88431,28.98776,Chișinău Municipality,19.6
+617164,Vadul lui Vodă,Vadul lui Voda,Vadul lui Vodă,47.09009,29.0757,Chișinău Municipality,19.8
+617594,Petrovca,Petrovca,,46.97568,29.0857,Anenii Noi,20.0
+618039,Condriţa,Condrita,Condriţa,47.05608,28.5676,Strășeni,20.4
+617823,Merenii Noi,Merenii Noi,,46.92594,29.0624,Anenii Noi,20.6
+617034,Zîmbreni,Zimbreni,Zâmbreni|Zîmbreni,46.83887,28.84595,Ialoveni,20.7
+617302,Strășeni,Straseni,Străşeni|Strășeni,47.14216,28.60774,Strășeni,21.5
+617051,Zamciogi,Zamciogi,Zămoşi,47.20502,28.72216,Strășeni,21.7
+617182,Ulmu,Ulmu,,47.01842,28.54643,Ialoveni,21.7
+618299,Găureni,Gaureni,Găureni|Găurenii-de Jos,46.82968,28.84106,Ialoveni,21.7
+618304,Hansca,Hansca,,46.83318,28.75136,Ialoveni,22.1
+618317,Fundul Galbenei,Fundul Galbenei,,46.88018,28.62757,Hînceşti,22.3
+618603,Bălţaţi,Baltati,Bălţaţi,46.84195,28.95321,Ialoveni,22.3
+618251,Horeşti,Horesti,Horeşti|Horăşti,46.8254,28.87427,Ialoveni,22.4
+617643,Oniţcani,Onitcani,Oniţcani,47.14648,29.07045,Criuleni,22.6
+618432,Cimişeni,Cimiseni,Cimişeni,47.01201,29.12923,Criuleni,22.6
+617516,Rădeni,Radeni,Rădeni,47.20677,28.69864,Strășeni,22.7
+617236,Todireşti,Todiresti,Todireşti,46.90922,29.08313,Anenii Noi,22.9
+618177,Işnovăţ,Isnovat,Işnovăţ,47.23329,28.86442,Criuleni,23.3
+617768,Negreşti,Negresti,Negreşti,47.17971,28.62365,Strășeni,23.4
+617312,Steţcani,Stetcani,Steţcani,47.23586,28.82095,Criuleni,23.5
+617534,Pîrîta,Pirita,Pârâta|Pîrîta,47.10092,29.12112,Dubăsari District,23.5
+618615,Bâlăbăneşti,Balabanesti,Bâlăbăneşti,47.06843,29.13584,Criuleni,23.5
+617862,Mălăleşti,Malalesti,Mălăleşti,47.0834,29.13294,Criuleni,23.7
+618078,Chirca,Chirca,,46.92148,29.10925,Anenii Noi,23.9
+617806,Micleşti,Miclesti,Micleşti,47.23985,28.80516,Criuleni,24.0
+618201,Hîrtopul Mare,Hirtopul Mare,Hârtop|Hârtopul Mare|Hîrtopul Mare,47.22715,28.94143,Criuleni,24.0
+617194,Ţipala,Tipala,Ţipala,46.83028,28.97422,Ialoveni,24.1
+829811,Romăneşti,Romanesti,Romăneşti,47.22554,28.71143,Strășeni,24.2
+864907,Mălăleştii Noi,Malalestii Noi,Mălăieşstii Noi|Mălăleştii Noi,47.07886,29.14261,Criuleni,24.3
+617940,Făgureni,Fagureni,Făgureni,47.1466,28.56321,Strășeni,24.5
+618583,Drăguşeni,Draguseni,Belieşti|Drăguşeni,47.21464,28.66607,Strășeni,24.6
+618468,Buţeni,Buteni,Buţeni,46.82559,28.67343,Hînceşti,25.2
+829798,Saca,Saca,,47.19425,28.61142,Strășeni,25.2
+617481,Rîşcova,Riscova,Râşcova|Rîşcova,47.25233,28.84659,Criuleni,25.4
+618170,Izbişte,Izbiste,Izbeşte|Izbişte,47.22139,29.00194,Criuleni,25.4
+617891,Logăneşti,Loganesti,Logăneşti,46.90528,28.54434,Hînceşti,25.6
+618293,Ghelăuza,Ghelauza,Ghelăuza,47.19264,28.59607,Strășeni,25.9
+618494,Budăi,Budai,Budăi,46.81272,28.97434,Ialoveni,25.9
+617960,Cruglic,Cruglic,,47.21793,29.02615,Criuleni,26.0
+618200,Hîrtopul Mic,Hirtopul Mic,Hârtopul Mic|Hîrtopul Mic,47.24852,28.93048,Criuleni,26.0
+617609,Peresecina,Peresecina,,47.25509,28.76891,Orhei,26.1
+618245,Horodca,Horodca,,47.04577,28.48958,Hînceşti,26.1
+617308,Stolniceni,Stolniceni,,46.96081,28.50002,Hînceşti,26.2
+618006,Coșnița,Cosnita,,47.14635,29.13449,Dubăsari District,26.6
+618330,Floreşti,Floresti,Floreşti,46.99744,29.18092,Anenii Noi,26.6
+617196,Ţînţăreni,Tintareni,Tantărem|Ţenţareni|Ţânţăreni|Ţînţăreni,46.90294,29.13528,Anenii Noi,26.7
+617864,Moleşti,Molesti,Moleşti,46.78756,28.7769,Ialoveni,26.7
+617386,Slobozia-Duşca,Slobozia-Dusca,Slobozia-Duşca,47.16654,29.12052,Criuleni,26.9
+618138,Căpriana,Capriana,Căpriana,47.11778,28.50249,Strășeni,27.0
+618527,Botnăreşti,Botnaresti,Botnăreşti|Botnăreştii Vechi,46.93004,29.15988,Anenii Noi,27.0
+617468,Salcia,Salcia,,46.94426,29.16979,Anenii Noi,27.1
+618013,Corjova,Corjova,,47.09724,29.17356,Criuleni,27.1
+618402,Dahnovici,Dahnovici,,46.97416,28.48307,Hînceşti,27.1
+617353,Cobusca Veche,Cobusca Veche,,46.96923,29.1814,Anenii Noi,27.2
+617543,Puhoi,Puhoi,,46.8233,29.03704,Ialoveni,27.2
+617572,Pocşeşti,Pocsesti,Pocşeşti,47.24993,28.68496,Orhei,27.4
+617629,Pănăşeşti,Panasesti,Pănăşeşti,47.15556,28.52021,Strășeni,27.8
+617662,Ohrincea,Ohrincea,,47.22084,29.06045,Criuleni,27.8
+829920,Botnăreştii Noi,Botnarestii Noi,Botnăreştii Noi,46.92158,29.16597,Anenii Noi,27.8
+617466,Sămănanca,Samananca,Sămănanca,47.26686,28.73149,Orhei,28.0
+617993,Hînceşti,Hincesti,Hânceşti|Hâncești|Hînceşti|Hîncești|Raionul Hîncești,46.83089,28.58999,Hînceşti,28.3
+7730789,Cigârleni,Cigarleni,,46.77153,28.78808,,28.3
+618447,Ciobanovca,Ciobanovca,,47.14762,28.50287,Strășeni,28.5
+618554,Bobeica,Bobeica,,46.98441,28.46064,Nisporeni,28.5
+618312,Fîrlădeni,Firladeni,Fîrlădeni|Fărlădani,46.78626,28.69033,Hînceşti,28.6
+617252,Teleşeu,Teleseu,Teleşeu,47.26692,28.70274,Orhei,28.7
+617505,Răzeni,Razeni,Răzeni,46.76884,28.89976,Ialoveni,28.9
+617967,Creţoaia,Cretoaia,Creţoaia,46.86627,29.13431,Anenii Noi,28.9
+864913,Horodca,Horodca,,47.05916,28.45464,Nisporeni,28.9
+617835,Mărtineşti,Martinesti,Mărtineşti,47.23528,28.60694,Strășeni,29.0
+618175,Ivancea,Ivancea,,47.28579,28.85698,Orhei,29.1
+618239,Grebleşti,Greblesti,Grebleşti,47.23962,28.61011,Strășeni,29.2
+617521,Recea,Recea,,47.22443,28.57792,Strășeni,29.4
+618374,Drăguşeni,Draguseni,Drăguşeni|Drăguşenii Vechi,46.98277,28.44684,Hînceşti,29.6
+824143,Văratic,Varatic,Văratic,46.81059,29.06411,Ialoveni,29.6
+618433,Cigîrleni,Cigirleni,Cigâreni|Cigîrleni,46.75615,28.82803,Ialoveni,29.8
+617257,Tătăreşti,Tataresti,Tătăreşti|Tătărăşti,47.20472,28.53758,Strășeni,30.0
+617374,Socoleni,Socoleni,,46.90736,29.18907,Anenii Noi,30.0
+617364,Şipoteni,Sipoteni,Sperieţi|Şipoteni,46.94193,28.45353,Hînceşti,30.2
+617732,Cobusca Nouă,Cobusca Noua,Cobusca Nouă,46.93303,29.20798,Anenii Noi,30.3
+617341,Dubăsarii Vechi,Dubasarii Vechi,Dubăsari|Dubăsarii Vechi,47.13486,29.19941,Criuleni,30.4
+618151,Camencea,Camencea,,47.27991,28.68746,Orhei,30.4
+618632,Asnăşeni,Asnaseni,,46.99472,29.23194,Anenii Noi,30.5
+829921,Albiniţa,Albinita,Albiniţa,46.89165,29.1842,Anenii Noi,30.5
+617574,Pohrebea,Pohrebea,,47.18133,29.16706,Dubăsari District,30.8
+617693,Drăguşenii Noi,Dragusenii Noi,Drăguşenii Noi|Drăguşenii Noui,47.04579,28.42425,Hînceşti,31.0
+618183,Ioneasca,Ioneasca,,46.75,28.75,Ialoveni,31.2
+617041,Jevreni,Jevreni,,47.25838,29.06303,Dubăsari District,31.3
+618611,Bălăşecţi,Balasecti,Bălăşecţi,47.26588,29.04463,Criuleni,31.3
+617798,Misovca,Misovca,,46.76573,29.00516,Ialoveni,31.6
+618380,Donici,Donici,,47.28634,28.66896,Orhei,31.6
+824139,Ruseni,Ruseni,,46.88654,29.19588,Anenii Noi,31.6
+829652,Anini,Anini,,46.8899,28.4643,Hînceşti,31.7
+829653,Rusca,Rusca,,46.87611,28.47639,Hînceşti,31.7
+618416,Ciuciuleni,Ciuciuleni,,47.02257,28.40904,Hînceşti,32.1
+618522,Brăneşti,Branesti,Brăneşti,47.30526,28.92856,Orhei,32.1
+617834,Maşcăuţi,Mascauti,Maşcăuţi,47.29068,29.00118,Criuleni,32.2
+618403,Criuleni,Criuleni,,47.2134,29.15847,Criuleni,32.4
+618352,Geamănă,Geamana,Geamănă,46.82143,29.13953,Anenii Noi,32.5
+618465,Butuceni,Butuceni,,47.30161,28.96727,Orhei,32.5
+829640,Mileştii Noi,Milestii Noi,Mileştii Noi|Moleştii Noui,46.74583,28.96308,Ialoveni,32.5
+618379,Doroţcaia,Dorotcaia,Doroţcaia,47.17229,29.20356,Dubăsari District,32.6
+617528,Răculeşti,Raculesti,Răculeşti,47.27067,29.068,Dubăsari District,32.7
+829812,Găleştii Noi,Galestii Noi,Găleştii Noi,47.20985,28.49621,Strășeni,32.7
+864969,Ivanovca Nouă,Ivanovca Noua,Ivanovca Nouă,46.74556,28.6974,Cimişlia,32.7
+617311,Stejăreni,Stejareni,Cârlani|Stejăreni,47.10825,28.417,Strășeni,32.8
+617894,Lipoveni,Lipoveni,,46.73352,28.7598,Cimişlia,32.8
+617789,Morovaia,Morovaia,,47.29841,28.99701,Criuleni,32.9
+829638,Schinoşica,Schinosica,Schinoşica,46.72863,28.78868,Cimişlia,33.1
+617035,Zubreşti,Zubresti,Zubreşti,47.2417,28.5241,Strășeni,33.6
+617104,Vorniceni,Vorniceni,,47.1527,28.43077,Strășeni,33.6
+617820,Mereşeni,Mereseni,Mereşeni,46.79508,28.54158,Hînceşti,33.7
+618524,Bozieni,Bozieni,,46.74997,28.64599,Hînceşti,33.7
+617170,Ustia,Ustia,,47.25524,29.12406,Dubăsari District,33.8
+618459,Bucovăţ,Bucovat,Bucovăţ,47.19064,28.45802,Strășeni,33.8
+829865,Zoloceni,Zoloceni,,47.24624,29.13856,Dubăsari District,33.8
+617224,Trebujeni,Trebujeni,,47.31336,28.97418,Orhei,33.9
+618309,Găleşti,Galesti,Găleşti,47.22704,28.49136,Strășeni,34.2
+618053,Codreanca,Codreanca,Cobâlca,47.28662,28.59203,Strășeni,34.3
+618080,Chirianca,Chirianca,,47.2567,28.53019,Strășeni,34.5
+617702,Anenii Noi,Anenii Noi,,46.87795,29.23503,Anenii Noi,34.6
+618353,Dzerjinscoe,Dzerjinscoe,,47.22443,29.183,Transnistria,34.6
+617446,Selişte,Seliste,Selişte|Seliştea,47.33511,28.78485,Orhei,34.7
+829968,Teliţa Nouă,Telita Noua,Teliţa Nouă,46.98111,29.28601,Anenii Noi,34.7
+617612,Pereni,Pereni,,47.00162,28.37511,Hînceşti,34.8
+829925,Varniţa Nouă,Varnita Noua,Varniţa Nouă,46.92607,29.2682,Anenii Noi,34.8
+618305,Gangura,Gangura,,46.73315,29.00756,Ialoveni,35.0
+618362,Dubovca,Dubovca,,46.74914,28.60741,Hînceşti,35.1
+617796,Mlădineşti,Mladinesti,,46.96333,28.37667,Hînceşti,35.2
+617880,Lucăşeuca,Lucaseuca,Lucăşeuca,47.33691,28.75974,Orhei,35.2
+617362,Speia,Speia,,47.01005,29.29798,Anenii Noi,35.3
+617460,Sărata Mereşeni,Sarata Mereseni,Sărata Mereşeni,46.80053,28.50215,Hînceşti,35.3
+617922,Lăpuşna,Lapusna,Lăpuşna,46.88673,28.41187,Hînceşti,35.4
+618316,Furceni,Furceni,,47.33693,28.9255,Orhei,35.4
+617649,Ochiul Roşu,Ochiul Rosu,Ochiul Roş|Ochiul Roşu,46.76781,29.10981,Anenii Noi,35.5
+617622,Paşcani,Pascani,Paşcani,46.97729,28.36668,Hînceşti,35.7
+617645,Oneşti,Onesti,Oneşti,47.28101,28.54729,Strășeni,35.7
+617782,Munteni,Munteni,,46.70502,28.76377,Cimişlia,35.9
+618132,Cărbuna,Carbuna,Cărbuna,46.71173,28.95396,Ialoveni,36.0
+618446,Ciobanovca,Ciobanovca,,46.81484,29.19331,Anenii Noi,36.0
+617872,Mahala,Mahala,,47.26667,29.14972,Transnistria,36.1
+617884,Lozova,Lozova,,47.13569,28.38369,Strășeni,36.1
+617879,Lunga,Lunga,,47.24302,29.18722,Transnistria,36.2
+618649,Alexandrovca,Alexandrovca,,46.72587,29.0206,Ialoveni,36.2
+617590,Picus,Picus,,46.75086,29.09467,Căuşeni,36.4
+618575,Beriozchi,Beriozchi,,46.87197,29.25785,Anenii Noi,36.5
+829813,Rassvet,Rassvet,,47.20565,28.4277,Călăraşi,36.6
+618258,Holercani,Holercani,,47.31235,29.06958,Dubăsari District,36.7
+618397,Delacău,Delacau,Delacău,47.09903,29.30487,Anenii Noi,36.7
+831033,Mana,Mana,,47.33889,28.68444,Orhei,36.7
+617251,Teliţa,Telita,Teliţa,46.95708,29.3068,Anenii Noi,36.8
+617549,Progress,Progress,,47.35491,28.81429,Orhei,36.8
+618014,Corjova,Corjova,,47.28766,29.12962,Transnistria,36.9
+618365,Dubăsari,Dubasari,Dubăsari,47.26562,29.16667,Transnistria,36.9
+829642,Sagaidacul Nou,Sagaidacul Nou,,46.69268,28.8505,Cimişlia,36.9
+617875,Lupa-Recea,Lupa-Recea,,47.31436,28.59233,Strășeni,37.0
+829655,Zloţi,Zloti,Zloţi,46.6948,28.8953,Cimişlia,37.0
+831032,Curchi,Curchi,,47.33664,28.65709,Orhei,37.1
+618396,Delacău,Delacau,Delacău,47.12854,29.29906,Anenii Noi,37.2
+618591,Batîc,Batic,Batâc|Batîc,46.79614,29.19053,Anenii Noi,37.2
+617562,Porumbrei,Porumbrei,,46.68942,28.81312,Cimişlia,37.3
+617042,Jeloboc,Jeloboc,,47.35618,28.9116,Orhei,37.4
+617199,Ţigăneşti,Tiganesti,Ţigăneşti,47.30093,28.55057,Strășeni,37.4
+617669,Vărzăreştii Noi,Varzarestii Noi,Vărzăreştii Noi,47.23351,28.44431,Călăraşi,37.4
+618089,Homuteanovca,Homuteanovca,,46.72501,29.05709,Căuşeni,37.4
+618596,Barcareni,Barcareni,,46.78278,29.17722,Anenii Noi,37.5
+618057,Cocieri,Cocieri,,47.3017,29.11755,Dubăsari District,37.6
+618535,Bol'shoy Fontan,Bol'shoy Fontan,,47.26111,29.18722,Transnistria,37.6
+617363,Speia,Speia,,46.98283,29.32558,Transnistria,37.7
+617098,Voinova,Voinova,,47.27131,28.48755,Strășeni,37.9
+617450,Secăreni,Secareni,Secăreni,47.0264,28.33235,Hînceşti,37.9
+618216,Gura Galbenei,Gura Galbenei,,46.69423,28.70781,Cimişlia,37.9
+618544,Bălceana,Balceana,Bălceana,46.84475,28.40874,Hînceşti,37.9
+617916,Piatra,Piatra,,47.36315,28.89623,Orhei,38.0
+864912,Secăreni Noi,Secareni Noi,Secăreni Noi,47.01806,28.32944,Hînceşti,38.1
+618234,Hryhoriopol,Hryhoriopol,,47.15413,29.30008,Transnistria,38.2
+617921,Larga,Larga,,46.76275,29.1608,Anenii Noi,38.3
+618657,Albina,Albina,,46.70594,28.6423,Cimişlia,38.3
+824137,Corneşti,Cornesti,Corneşti,47,28.32784,Hînceşti,38.3
+617138,Vatici,Vatici,,47.33966,28.62379,Orhei,38.4
+617978,Crasnaia Gorca,Crasnaia Gorca,,47.13187,29.31861,Transnistria,38.7
+618336,Fetiţa,Fetita,Fetiţa,46.69357,28.67317,Cimişlia,38.7
+617636,Pădureț,Paduret,Pădureț,46.78299,29.20054,Anenii Noi,38.8
+617800,Mirnoe,Mirnoe,,46.80283,29.22688,Anenii Noi,38.8
+831039,Neculăieuca,Neculaieuca,Neculăieuca,47.35985,28.69271,Orhei,38.8
+617495,Roşcani,Roscani,Roşcani,46.89534,29.30884,Anenii Noi,38.9
+617577,Pohorniceni,Pohorniceni,Păhărniceni,47.37292,28.88289,Orhei,38.9
+617587,Pituşca,Pitusca,Pituşca,47.23602,28.42247,Călăraşi,38.9
+618559,Codreni,Codreni,Bişcotari,46.6757,28.88324,Cimişlia,39.0
+618181,Isacova,Isacova,,47.3686,28.71957,Orhei,39.2
+864970,Broscari,Broscari,,46.67667,28.74667,Cimişlia,39.2
+617426,Şerpeni,Serpeni,Şerpeni,47.02199,29.35083,Anenii Noi,39.3
+618486,Bulboaca,Bulboaca,,46.88379,29.30809,Anenii Noi,39.4
+617544,Puhăceni,Puhaceni,Puhăceni,47.08949,29.34655,Anenii Noi,39.6
+617762,Nicolaevca,Nicolaevca,,46.76889,29.1959,Anenii Noi,39.6
+829793,Tabăra,Tabara,Tabăra,47.33141,28.56458,Călăraşi,39.7
+618034,Constantinovca,Constantinovca,,46.72246,29.11305,Căuşeni,39.8
+617062,Iurievca,Iurievca,Gălbeniţa,46.66857,28.76471,Cimişlia,39.9

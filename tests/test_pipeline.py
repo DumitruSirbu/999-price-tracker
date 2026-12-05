@@ -114,3 +114,21 @@ def test_scope_filter(monkeypatch):
         monkeypatch.setattr(cfg, "RADIUS_KM", 3.0)
         fetch_details(conn, f, "salt", 100)
         assert conn.execute("SELECT count(*) AS n FROM listing WHERE in_scope IS FALSE").fetchone()["n"] == 3
+
+
+def test_never_merge_override_splits_existing_property():
+    with db.connect(URL) as conn:
+        conn.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;"); conn.commit()
+        db.init_schema(conn)
+        f = Fake()
+        sweep(conn, f); fetch_details(conn, f, "salt", 100)
+        fetch_images(conn, f, Settings(), 100); run_dedup(conn)
+        p1, p2 = (conn.execute("SELECT property_id FROM listing WHERE id=%s", (i,)).fetchone()["property_id"] for i in (1, 2))
+        assert p1 == p2
+        conn.execute("INSERT INTO user_mark (property_id, favorite) VALUES (%s, true)", (p1,))
+        conn.execute("INSERT INTO match_override (listing_a, listing_b, same) VALUES (1, 2, false)"); conn.commit()
+        st = run_dedup(conn)
+        q1, q2 = (conn.execute("SELECT property_id FROM listing WHERE id=%s", (i,)).fetchone()["property_id"] for i in (1, 2))
+        assert q1 != q2 and p1 in (q1, q2) and st["split"] == 1
+        # the scraper never touches dashboard-owned rows
+        assert conn.execute("SELECT property_id FROM user_mark").fetchone()["property_id"] == p1
