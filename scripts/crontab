@@ -1,0 +1,2 @@
+# Hourly check; run_daily.sh runs `tracker daily` at most once per day.
+0 * * * * /bin/bash /app/scripts/run_daily.sh

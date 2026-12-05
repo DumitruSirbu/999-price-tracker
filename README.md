@@ -71,14 +71,17 @@ pytest                                                # unit tests
 TEST_DATABASE_URL=postgresql://... pytest             # + end-to-end against Postgres (drops the schema!)
 ```
 
-## Daily schedule (cron)
+## Running it (Docker, recommended; same on a Mac or a VPS)
 
-`crontab -e`, add:
+```bash
+cp .env.example .env      # set PHONE_HASH_SALT; keep the same salt on every machine
+docker compose up -d --build
+docker compose logs -f scraper
 ```
-0 * * * * "/path/to/999-price-tracker/scripts/run_daily.sh"
-```
-It fires hourly but runs `tracker daily` at most once per day (marker in `logs/.ran-YYYY-MM-DD`), so a
-day isn't lost when the Mac slept through the usual hour. A failed or blocked run is not retried the
-same day. Logs: `logs/daily-YYYY-MM-DD.log` and the `run_log` table.
-cron needs Full Disk Access (System Settings → Privacy & Security → Full Disk Access → add /usr/sbin/cron)
-because the repo is under ~/Documents.
+`db` is Postgres (bound to 127.0.0.1:5433 for local tools). `scraper` runs supercronic: every hour it calls
+`scripts/run_daily.sh`, which runs `tracker daily` at most once per calendar day (marker in
+`logs/.ran-YYYY-MM-DD`) and never retries a failed or blocked day. Daily logs: `logs/daily-YYYY-MM-DD.log`.
+One-off commands: `docker compose run --rm scraper tracker probe`.
+
+Docker does not change the outgoing IP: requests leave through the host's connection.
+On a Mac, runs only happen while Docker Desktop is running and the Mac is awake.

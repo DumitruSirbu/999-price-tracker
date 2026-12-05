@@ -1,14 +1,33 @@
 services:
   db:
     image: postgres:16
+    restart: unless-stopped
     environment:
       POSTGRES_USER: tracker
       POSTGRES_PASSWORD: tracker
       POSTGRES_DB: tracker
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"     # for local tools/dashboard only, not exposed to the network
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tracker"]
+      interval: 10s
+      retries: 10
+
+  scraper:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://tracker:tracker@db:5432/tracker
+      IMAGE_LOCAL_DIR: /app/data/images
+    volumes:
+      - ./data:/app/data           # photos (when IMAGE_STORAGE=local)
+      - ./logs:/app/logs           # daily logs + once-per-day markers
+
 volumes:
   pgdata:

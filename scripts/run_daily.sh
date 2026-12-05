@@ -15,12 +15,17 @@ exec >>"$LOG" 2>&1
 echo "=== $(date) start"
 sleep $(( RANDOM % 1800 ))                      # 0-30 min jitter
 export PATH="/usr/local/bin:/opt/homebrew/bin:$PATH"
-if command -v docker >/dev/null 2>&1; then
-  docker compose up -d db || { echo "docker not available, will try next hour"; exit 1; }
-  sleep 10
+if [ -n "${TRACKER_IN_DOCKER:-}" ]; then
+  TRACKER="tracker"                             # inside the scraper container; db is a sibling service
+else
+  if command -v docker >/dev/null 2>&1; then
+    docker compose up -d db || { echo "docker not available, will try next hour"; exit 1; }
+    sleep 10
+  fi
+  TRACKER="caffeinate -i .venv/bin/tracker"     # bare-metal macOS
 fi
 touch "$MARK"                                   # from here on, today counts as done
-caffeinate -i .venv/bin/tracker daily
+$TRACKER daily
 rc=$?
 echo "=== $(date) end, exit $rc"
 exit $rc

@@ -1,0 +1,17 @@
+FROM python:3.12-slim
+WORKDIR /app
+# supercronic: a cron made for containers (logs to stdout, no root/syslog needed)
+ARG SUPERCRONIC_VERSION=v0.2.33
+ARG TARGETARCH
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates tzdata \
+ && curl -fsSL -o /usr/local/bin/supercronic \
+    "https://github.com/aptible/supercronic/releases/download/${SUPERCRONIC_VERSION}/supercronic-linux-${TARGETARCH:-amd64}" \
+ && chmod +x /usr/local/bin/supercronic \
+ && apt-get purge -y curl && rm -rf /var/lib/apt/lists/*
+COPY pyproject.toml README.md ./
+COPY tracker ./tracker
+COPY db ./db
+RUN pip install --no-cache-dir .
+COPY scripts ./scripts
+ENV TZ=Europe/Chisinau PYTHONUNBUFFERED=1 TRACKER_IN_DOCKER=1
+CMD ["/bin/sh", "-c", "tracker init && exec supercronic /app/scripts/crontab"]
