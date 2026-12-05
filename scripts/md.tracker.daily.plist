@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>md.tracker.daily</string>
+  <key>ProgramArguments</key>
+  <array><string>/bin/bash</string><string>__REPO__/scripts/run_daily.sh</string></array>
+  <!-- 03:00 local, plus 0-90 min jitter in the script. If the Mac sleeps through it, launchd runs it on wake. -->
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>0</integer></dict>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string></dict>
+  <key>StandardOutPath</key><string>__REPO__/logs/launchd.out</string>
+  <key>StandardErrorPath</key><string>__REPO__/logs/launchd.err</string>
+</dict>
+</plist>

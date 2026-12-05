@@ -70,3 +70,11 @@ stored photo → ~15–20 GB for the backfill, a few GB/month after.
 pytest                                                # unit tests
 TEST_DATABASE_URL=postgresql://... pytest             # + end-to-end against Postgres (drops the schema!)
 ```
+
+## Daily schedule (macOS)
+
+```bash
+sed "s#__REPO__#$PWD#g" scripts/md.tracker.daily.plist > ~/Library/LaunchAgents/md.tracker.daily.plist
+launchctl load ~/Library/LaunchAgents/md.tracker.daily.plist
+```
+Logs: `logs/daily-YYYY-MM-DD.log` and the `run_log` table. Remove with `launchctl unload` on the same file.

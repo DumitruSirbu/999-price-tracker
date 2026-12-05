@@ -99,8 +99,9 @@ def sweep(conn, client: Client, subcats=config.SUBCATEGORIES) -> dict:
         if count and len(seen) >= 0.9 * count:
             cur = conn.execute(
                 """UPDATE listing SET detail_needed=true
-                   WHERE subcategory_id=%s AND removed_at IS NULL AND last_seen_at < %s""",
-                (sub, started))
+                   WHERE subcategory_id=%s AND removed_at IS NULL AND last_seen_at < %s
+                     AND (offer_type_id IS NULL OR offer_type_id = ANY(%s))""",
+                (sub, started, list(config.OFFER_TYPES)))
             stats["missing"] += cur.rowcount
             conn.commit()
     return stats
