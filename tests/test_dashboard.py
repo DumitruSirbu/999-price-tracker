@@ -24,6 +24,12 @@ def test_filters_drop_malformed_values():
     assert f.rooms == ["2", "4+"] and f.sort == "new" and f.page == 1 and f.drop_min_pct is None
 
 
+def test_defaults_list_view_and_undecided_shown():
+    f = Filters.parse(QueryParams(""))
+    assert f.view == "list" and f.include_undecided
+    assert Filters.parse(QueryParams("view=cards")).view == "cards"
+
+
 def test_detail_only_filters_are_flagged():
     assert not Filters.parse(QueryParams("price_max=1000&locality=Bubuieci")).uses_details()
     assert Filters.parse(QueryParams("rooms=2")).uses_details()
@@ -87,13 +93,13 @@ def conn():
 
 @needs_db
 def test_reposts_collapse_into_one_group_with_drop(conn):
-    res = queries.search(conn, Filters.parse(QueryParams("")))
+    res = queries.search(conn, Filters.parse(QueryParams("strict=1")))
     by = {r["gkey"]: r for r in res["rows"]}
     assert set(by) == {1, 2, -104}          # 105 out of scope, 106 is land
     assert by[1]["id"] == 102 and by[1]["n_ads"] == 2 and by[1]["max_eur"] == 80000
     assert abs(by[1]["drop_frac"] - 0.10) < 1e-9
     assert queries.search(conn, Filters.parse(QueryParams("drop_min=10")))["total"] == 1
-    assert queries.search(conn, Filters.parse(QueryParams("undecided=1")))["total"] == 3   # false stays out
+    assert queries.search(conn, Filters.parse(QueryParams("")))["total"] == 3   # undecided shown, false stays out
 
 
 @needs_db
@@ -182,6 +188,8 @@ def test_app_pages_auth_and_csrf(conn, monkeypatch, tmp_path):
         r = c.get(path)
         assert r.status_code == 200, path
     assert "ascunse" in c.get("/?rooms=2").text
+    land_only = c.get("/")                      # no cat given: opens the busiest category, in list view
+    assert '<table class="list">' in land_only.text
     assert c.get("/a/101", follow_redirects=False).headers["location"] == "/p/1"
     assert c.get("/a/104").status_code == 200
     assert c.get("/photo/../../etc/passwd").status_code == 404
@@ -220,9 +228,19 @@ def test_undecided_hint_counts_hidden_ads(conn):
     from tracker import db as tdb
     with tdb.connect(URL) as owner:          # rows stored before the scraper had a scope check
         owner.execute("UPDATE listing SET in_scope = NULL WHERE id IN (102, 103)"); owner.commit()
-    res = queries.search(conn, Filters.parse(QueryParams("")))
+    res = queries.search(conn, Filters.parse(QueryParams("strict=1")))
     assert res["undecided"] == 2 and res["total"] == 1          # 2 groups hidden, the page says so
-    assert queries.search(conn, Filters.parse(QueryParams("undecided=1")))["undecided"] == 0
+    res = queries.search(conn, Filters.parse(QueryParams("")))   # default: nothing hidden for scope
+    assert res["undecided"] == 0 and res["total"] == 3
+
+
+@needs_db
+def test_default_category_is_the_one_with_data(conn):
+    assert queries.busiest_category(conn) == 1404
+    from tracker import db as tdb
+    with tdb.connect(URL) as owner:          # like Dima's DB tonight: only land ads so far
+        owner.execute("UPDATE listing SET removed_at = now() WHERE subcategory_id = 1404"); owner.commit()
+    assert queries.busiest_category(conn) == 1407
 
 
 @needs_db
@@ -272,5 +290,5 @@ def test_views_work_on_real_scraper_output(monkeypatch):
     with ddb.connect(URL) as c:
         for v in ("dash_listing", "dash_group", "dash_group_month"):
             c.execute(f"SELECT * FROM {v}").fetchall()
-        res = queries.search(c, Filters.parse(QueryParams("active=0&undecided=1")))
+        res = queries.search(c, Filters.parse(QueryParams("active=0")))
         assert res["total"] >= 1

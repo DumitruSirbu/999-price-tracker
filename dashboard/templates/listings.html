@@ -53,7 +53,7 @@
     {% if opts.statuses %}<label>Status <select name="status"><option value="">oricare</option>
       {% for st in opts.statuses %}<option{% if st == f.status %} selected{% endif %}>{{ st }}</option>{% endfor %}</select></label>{% endif %}
     <label><input type="checkbox" name="active" value="0"{% if not f.active_only %} checked{% endif %}> include anunțurile retrase</label>
-    <label><input type="checkbox" name="undecided" value="1"{% if f.include_undecided %} checked{% endif %}> include localități nedecise (25–28 km sau necunoscute)</label>
+    <label><input type="checkbox" name="strict" value="1"{% if not f.include_undecided %} checked{% endif %}> doar cele confirmate în raza de 25 km</label>
     <label><input type="checkbox" name="offer" value="all"{% if not f.sale_only %} checked{% endif %}> include alte oferte decât „Vând”</label>
   </fieldset>
   <label>Sortare <select name="sort">{% for k, v in sorts.items() %}<option value="{{ k }}"{% if k == f.sort %} selected{% endif %}>{{ v[0] }}</option>{% endfor %}</select></label>
@@ -70,7 +70,7 @@
     <span class="warn">+ {{ res.hidden_no_details|num }} ascunse: filtrele de camere/suprafață/etaj/stare/sector nu se pot aplica până nu le descarcă scraperul detaliile.</span>
     {% endif %}
     {% if res.undecided %}
-    <span class="warn">+ {{ res.undecided|num }} cu raza încă nedecisă (scraperul le verifică distanța la următoarea trecere). <a href="{{ qs(undecided='1', page=none) }}">Arată-le</a></span>
+    <span class="warn">+ {{ res.undecided|num }} ascunse: raza de 25 km nu e confirmată încă. <a href="{{ qs(strict=none, page=none) }}">Arată-le</a></span>
     {% endif %}
   </p>
   <p class="muted small">Baza: {{ cov.ads|num }} anunțuri active, {{ cov.detailed|num }} cu detalii, {{ cov.with_photos|num }} cu poze; urmărite din {{ cov.since|date }}, ultima trecere {{ cov.last_sweep|date }}. Anunțurile reluate ale aceluiași obiect apar ca o singură proprietate.</p>

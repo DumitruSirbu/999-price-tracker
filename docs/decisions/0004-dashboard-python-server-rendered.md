@@ -14,7 +14,10 @@ after the browser's Basic-auth popup proved easy to dismiss, leaving a bare 401 
 - Marks (favourite/status/note) are written on every ad of the group, not on the property id: dedup can merge
   and renumber properties, ad ids never change, so a mark cannot be orphaned.
 - An ad is "active" only if not removed AND not out of scope (out-of-scope ads are no longer refreshed).
-- Only ads with `in_scope = true` by default (decision 0003); undecided ones behind a checkbox.
+- Ads with `in_scope` true or still undecided (NULL) show by default; `in_scope = false` never does. A
+  "confirmed within 25 km only" checkbox hides the undecided ones. (Changed the same day at Dima's request:
+  hiding undecided by default left the page empty for all ads stored before the scope check existed.)
+- List view is the default; cards are one click away. With no category chosen, the busiest one opens.
 - Filters that need detail fields (rooms, area, floor, condition, sector, €/m²) report how many ads they
   had to hide because details are not fetched yet, instead of silently showing a short list.
 - Trends count the STOCK on the market each month (last known ask at month end, one vote per property),

@@ -46,7 +46,7 @@ class Filters:
     cat: int = 1404
     sale_only: bool = True
     active_only: bool = True
-    include_undecided: bool = False
+    include_undecided: bool = True   # scope not decided yet still shows; strict=1 hides it (Dima, 2026-12-05)
     region: list[str] = field(default_factory=list)
     locality: list[str] = field(default_factory=list)
     sector: list[str] = field(default_factory=list)
@@ -84,7 +84,7 @@ class Filters:
             cat=cat if cat in config.SUBCATEGORIES else 1404,
             sale_only=g("offer", "sale") != "all",
             active_only=g("active", "1") != "0",
-            include_undecided=g("undecided") == "1",
+            include_undecided=g("strict") != "1",
             region=many("region"), locality=many("locality"), sector=many("sector"),
             price_min=_num(g("price_min")), price_max=_num(g("price_max")),
             unit_min=_num(g("unit_min")), unit_max=_num(g("unit_max")),
@@ -101,7 +101,7 @@ class Filters:
             q=(g("q") or "").strip()[: config.QUERY_MAX_LEN] or None,
             sort=g("sort") if g("sort") in SORTS else "new",
             page=_int(g("page"), 1, config.MAX_PAGE) or 1,
-            view="list" if g("view") == "list" else "cards",
+            view="cards" if g("view") == "cards" else "list",   # list is the default (Dima)
         )
         return f
 
@@ -196,8 +196,8 @@ def search(conn, f: Filters) -> dict:
                               bparams).fetchone()["n"]
     undecided = 0
     if not f.include_undecided:
-        # How many more would show with "include undecided" (scope not decided yet, e.g. rows stored before
-        # the scraper had a scope check). Shown as a hint so an empty page is never a mystery.
+        # Under strict=1: how many more would show with undecided scope (e.g. rows stored before the scraper
+        # had a scope check). Shown as a hint so an empty page is never a mystery.
         u = Filters(**{**f.__dict__, "include_undecided": True})
         usql, uparams = _join(u.where())
         undecided = conn.execute(f"SELECT count(*) AS n FROM dash_group WHERE {usql} AND in_scope IS NULL",
@@ -219,13 +219,21 @@ def covers_for(conn, listing_ids: list[int]) -> dict[int, str]:
     return {r["listing_id"]: r["storage_key"] for r in rows}
 
 
+def busiest_category(conn) -> int:
+    """The category with most ads on the market, so the default page is never empty when data exists."""
+    row = conn.execute(
+        """SELECT subcategory_id FROM dash_group WHERE n_active > 0 AND in_scope IS NOT FALSE AND offer_type_id = %s
+           GROUP BY 1 ORDER BY count(*) DESC, 1 LIMIT 1""", (config.OFFER_SALE,)).fetchone()
+    return row["subcategory_id"] if row and row["subcategory_id"] in config.SUBCATEGORIES else 1404
+
+
 def options(conn, cat: int) -> dict:
     """Distinct values (with counts of on-market groups) for the checkbox filters of one category."""
     out = {}
     for col in ("region", "locality", "sector", "housing_type", "condition", "author_type"):
         out[col] = conn.execute(
             f"""SELECT {col} AS v, count(*) AS n FROM dash_group
-                WHERE subcategory_id = %s AND n_active > 0 AND in_scope AND {col} IS NOT NULL
+                WHERE subcategory_id = %s AND n_active > 0 AND in_scope IS NOT FALSE AND {col} IS NOT NULL
                 GROUP BY {col} ORDER BY count(*) DESC, {col}""", (cat,)).fetchall()
     out["statuses"] = [r["s"] for r in conn.execute(
         "SELECT DISTINCT status AS s FROM user_mark WHERE status IS NOT NULL ORDER BY 1").fetchall()]

@@ -29,7 +29,7 @@
     {% if f.cat == 1404 %}<td class="num">{% if r.floor %}{{ r.floor }}{% if r.floors_total %}/{{ r.floors_total }}{% endif %}{% else %}–{% endif %}</td>{% endif %}
     <td><a href="{{ url }}">{{ r.locality or r.region or '?' }}{% if r.sector %}, {{ r.sector }}{% endif %}</a>
       <br><span class="small muted ellipsis">{{ r.title or '' }}</span></td>
-    <td class="num">{{ r.dist_km|num(1) }}</td>
+    <td class="num">{{ r.dist_km|num(1) }}{% if r.in_scope is none %}<span class="pending" title="Raza de 25 km nu e confirmată încă"> ?</span>{% endif %}</td>
     <td class="small">{{ r.group_first_seen_at|date }}{% if not r.has_details %}<br><span class="pending">fără detalii</span>{% endif %}</td>
     <td>
       <form method="post" action="/g/{{ r.gkey }}/quick" class="statusform">

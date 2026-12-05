@@ -123,6 +123,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def listings(request: Request):
         f = queries.Filters.parse(request.query_params)
         with db() as conn:
+            if "cat" not in request.query_params:
+                f.cat = queries.busiest_category(conn)
             res = queries.search(conn, f)
             opts = queries.options(conn, f.cat)
             cov = queries.coverage(conn)
