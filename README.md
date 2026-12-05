@@ -106,7 +106,7 @@ On a Mac, runs only happen while Docker Desktop is running and the Mac is awake.
 
 ```bash
 echo "DASHBOARD_PASSWORD=$(openssl rand -hex 16)" >> .env
-docker compose up -d --build dashboard        # then open http://localhost:8999 (user: dima)
+docker compose up -d --build dashboard        # then open http://localhost:8999, log in as dima
 ```
 * **Listings**: one card per property (reposts collapsed). Filters: raion, locality, sector, price, €/m² (€/ar for
   land), rooms, area, land area, floor (not first/last), housing type, condition, private/agency, distance from

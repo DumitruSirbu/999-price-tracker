@@ -1,15 +1,19 @@
 """FastAPI app: listings, property page, trends. Server-rendered; the only writes are marks and match fixes."""
 from __future__ import annotations
 
+import asyncio
 import base64
+import hashlib
+import hmac
 import re
 import secrets
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlencode
 
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -19,6 +23,8 @@ from .db import connect
 
 HERE = Path(__file__).parent
 PHOTO_KEY_RE = re.compile(r"^[0-9a-f]{2}/[0-9a-f]{64}\.webp$")   # the scraper's storage_key shape
+COOKIE = "dash_session"
+PUBLIC_PATHS = ("/login", "/static/")   # reachable without a session
 
 
 def _fmt_num(v, digits=0):
@@ -42,18 +48,68 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     tpl.env.filters.update(eur=charts.eur, num=_fmt_num, date=_fmt_date)
     tpl.env.globals.update(SUBCATEGORIES=config.SUBCATEGORIES, AD_URL=config.AD_URL, LAND=config.LAND)
     expected = "Basic " + base64.b64encode(f"{s.user}:{s.password}".encode()).decode()
+    # Session cookies are signed with a key derived from the password: changing DASHBOARD_PASSWORD logs
+    # everyone out. Cookie value = "<expiry unix s>.<hmac>".
+    key = hashlib.sha256(b"dash-session:" + s.password.encode()).digest()
+
+    def _sign(exp: int) -> str:
+        return f"{exp}." + hmac.new(key, str(exp).encode(), hashlib.sha256).hexdigest()
+
+    def _valid_cookie(v: str | None) -> bool:
+        if not v or "." not in v:
+            return False
+        exp, _, _sig = v.partition(".")
+        if not exp.isdigit() or int(exp) < time.time():
+            return False
+        return hmac.compare_digest(v, _sign(int(exp)))
+
+    def _authed(request: Request) -> bool:
+        if _valid_cookie(request.cookies.get(COOKIE)):
+            return True
+        # Basic auth still accepted, for curl and scripts.
+        return secrets.compare_digest(request.headers.get("authorization", "").encode(), expected.encode())
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
-        if not secrets.compare_digest(request.headers.get("authorization", "").encode(), expected.encode()):
-            return Response("Autentificare necesară", status_code=401,
-                            headers={"WWW-Authenticate": 'Basic realm="999 tracker"'})
         if request.method == "POST":
-            # Browsers resend Basic credentials to any page that POSTs here; refuse cross-site form posts.
+            # Refuse cross-site form posts (the cookie is SameSite=Lax too; this also covers Basic auth).
             origin = request.headers.get("origin")
             if origin and origin.split("://", 1)[-1] != request.headers.get("host"):
-                return Response("Cross-site request refused", status_code=403)
+                return PlainTextResponse("Cerere refuzată (alt site).", status_code=403)
+        if not request.url.path.startswith(PUBLIC_PATHS) and not _authed(request):
+            if request.method == "GET":
+                nxt = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+                return RedirectResponse("/login?" + urlencode({"next": nxt}), status_code=303)
+            return PlainTextResponse("Autentificare necesară.", status_code=401)
         return await call_next(request)
+
+    def _safe_next(n: str | None) -> str:
+        # only same-site paths: "/x" yes, "//evil.com" or "https://..." no
+        return n if n and n.startswith("/") and not n.startswith("//") and "\\" not in n else "/"
+
+    @app.get("/login", response_class=HTMLResponse)
+    def login_form(request: Request, next: str = "/"):
+        return tpl.TemplateResponse(request, "login.html", {"next": _safe_next(next), "error": None})
+
+    @app.post("/login")
+    async def login(request: Request, user: str = Form(""), password: str = Form(""), next: str = Form("/")):
+        ok = secrets.compare_digest(user.encode(), s.user.encode()) & secrets.compare_digest(
+            password.encode(), s.password.encode())
+        if not ok:
+            await asyncio.sleep(config.LOGIN_FAIL_DELAY_S)
+            return tpl.TemplateResponse(request, "login.html", {"next": _safe_next(next),
+                                        "error": "Utilizator sau parolă greșită."}, status_code=401)
+        r = RedirectResponse(_safe_next(next), status_code=303)
+        r.set_cookie(COOKIE, _sign(int(time.time()) + config.SESSION_DAYS * 86400),
+                     max_age=config.SESSION_DAYS * 86400, httponly=True, samesite="lax",
+                     secure=request.url.scheme == "https")
+        return r
+
+    @app.post("/logout")
+    def logout():
+        r = RedirectResponse("/login", status_code=303)
+        r.delete_cookie(COOKIE)
+        return r
 
     def db():
         return connect(s.database_url)

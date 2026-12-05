@@ -173,8 +173,10 @@ def test_app_pages_auth_and_csrf(conn, monkeypatch, tmp_path):
     from dashboard.config import Settings
     app = create_app(Settings(database_url=URL, password="pw", user="u", image_local_dir=str(tmp_path)))
     c = TestClient(app)
-    assert c.get("/").status_code == 401
-    assert c.get("/", auth=("u", "wrong")).status_code == 401
+    r = c.get("/?cat=1407", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/login?next=%2F%3Fcat%3D1407"
+    assert c.get("/", auth=("u", "wrong"), follow_redirects=False).status_code == 303
+    assert c.post("/g/1/mark", data={"favorite": "1"}).status_code == 401
     c.auth = ("u", "pw")
     for path in ("/", "/?cat=1407", "/?rooms=2&sort=drop", "/p/1", "/trends", "/trends?cat=1404&locality=Chișinău"):
         r = c.get(path)
@@ -187,6 +189,39 @@ def test_app_pages_auth_and_csrf(conn, monkeypatch, tmp_path):
     r = c.post("/g/1/mark", data={"favorite": "1", "status": "de văzut"}, follow_redirects=False)
     assert r.status_code == 303
     assert "de văzut" in c.get("/p/1").text
+
+
+@needs_db
+def test_login_form_sessions(conn):
+    from fastapi.testclient import TestClient
+    from dashboard.app import COOKIE, create_app
+    from dashboard.config import Settings
+    c = TestClient(create_app(Settings(database_url=URL, password="pw", user="u")))
+    page = c.get("/login")
+    assert page.status_code == 200 and "charset=utf-8" in page.headers["content-type"] and "Parolă" in page.text
+    bad = c.post("/login", data={"user": "u", "password": "nope", "next": "/trends"}, follow_redirects=False)
+    assert bad.status_code == 401 and COOKIE not in bad.cookies
+    for evil in ("//evil.example/x", "https://evil.example", "/\\evil.example"):
+        r = c.post("/login", data={"user": "u", "password": "pw", "next": evil}, follow_redirects=False)
+        assert r.headers["location"] == "/", evil
+    r = c.post("/login", data={"user": "u", "password": "pw", "next": "/trends"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/trends"
+    assert c.get("/trends").status_code == 200                       # the session cookie is enough
+    exp, _, sig = c.cookies[COOKIE].partition(".")
+    for forged in (f"{int(exp) + 999}.{sig}", f"{exp}.{'0' * len(sig)}", "1.abc", ""):
+        c.cookies.set(COOKIE, forged)
+        assert c.get("/trends", follow_redirects=False).status_code == 303, forged
+    c.cookies.set(COOKIE, f"{exp}.{sig}")
+    assert c.post("/logout", follow_redirects=False).status_code == 303
+
+
+def test_plain_text_errors_declare_utf8():
+    from fastapi.testclient import TestClient
+    from dashboard.app import create_app
+    from dashboard.config import Settings
+    r = TestClient(create_app(Settings(password="pw"))).post("/g/1/mark")
+    assert r.status_code == 401 and r.headers["content-type"] == "text/plain; charset=utf-8"
+    assert "necesară" in r.text
 
 
 def test_app_refuses_to_start_without_password():

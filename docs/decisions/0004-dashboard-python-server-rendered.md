@@ -2,7 +2,9 @@
 
 **Decision.** A FastAPI app in `dashboard/` (same repo and package as the scraper), Jinja2 templates,
 charts drawn as SVG on the server, no JavaScript build. Third docker compose service, bound to
-127.0.0.1:8999, HTTP Basic auth with `DASHBOARD_PASSWORD` (refuses to start without it).
+127.0.0.1:8999, password from `DASHBOARD_PASSWORD` (refuses to start without it). Login page + HMAC-signed
+session cookie (30 days, key derived from the password; Basic auth still accepted for curl). Added the same day
+after the browser's Basic-auth popup proved easy to dismiss, leaving a bare 401 page.
 - Reads only through its own views `dash_listing`, `dash_group`, `dash_group_month` (dashboard/sql/views.sql),
   dropped and recreated by `dashboard init` at every start. The scraper's tables are the contract;
   `tests/test_dashboard.py::test_views_work_on_real_scraper_output` runs the scraper pipeline and then the views.

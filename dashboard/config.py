@@ -26,6 +26,11 @@ STATUS_MAX_LEN = 40
 NOTE_MAX_LEN = 4000
 QUERY_MAX_LEN = 200
 
+# Login: how long a session cookie stays valid (days). One user on his own machine; a month avoids re-typing.
+SESSION_DAYS = 30
+# Pause after a wrong password (seconds), so guessing is slow without needing a lockout table.
+LOGIN_FAIL_DELAY_S = 1.0
+
 SUBCATEGORIES = {1404: "Apartamente", 1406: "Case", 1407: "Terenuri"}
 LAND = 1407
 OFFER_SALE = 776           # "Vând"; the scraper tracks only this since the first run
