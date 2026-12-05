@@ -51,3 +51,14 @@ def test_challenge_page_counts_as_block(monkeypatch):
     c, _ = _client(lambda r: html, monkeypatch)
     with pytest.raises(Blocked):
         c.graphql("{ok}")
+
+
+def test_floors_themselves_not_lowered():
+    # Comparing Settings to config.* alone can't catch someone lowering the constants,
+    # so pin the agreed absolute minimums here. Changing these needs Dima's explicit OK.
+    assert config.API_MIN_DELAY_FLOOR_S >= 6
+    assert config.API_MAX_DELAY_FLOOR_S >= 12
+    assert config.IMG_MIN_DELAY_FLOOR_S >= 1
+    assert config.API_REQUESTS_PER_RUN_CEILING <= 3000
+    assert config.IMAGES_PER_RUN_CEILING <= 10000
+    assert config.MAX_CONSECUTIVE_HARD_ERRORS <= 3

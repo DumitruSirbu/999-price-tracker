@@ -2,6 +2,20 @@
 
 The owner (Dima) does not edit code; Claude maintains it. Keep this file and README.md current.
 
+Start every session by reading docs/STATUS.md (where things stand) and docs/decisions/ (why).
+A dated decision is not silently overturned: write a new one that supersedes it.
+
+Working rules (adapted from Dima's Lemnaria projects, the parts that apply here):
+- Report only what you ran. A claim like "works" or "tests pass" needs a command you executed and its
+  output; say "by reading" or "inference" otherwise.
+- Env vars and provisioned resources (DB, buckets) are add-only. Never drop data, never print secrets.
+- Constants get a name, unit and reason (see config.py). No unexplained literals for limits or thresholds.
+- Treat 999 responses as untrusted input: fail closed on unexpected shapes, never guess a value, never
+  mark an ad removed on a fetch error.
+- Every behaviour change ships with a test that would fail without it. Before trusting a guard test,
+  break the thing it guards and watch it go red.
+- For risky changes (politeness, dedup, schema), get an independent review (/code-review) before pushing.
+
 Hard rules:
 - Never weaken the politeness floors in tracker/config.py, never add concurrency, proxies, IP rotation or
   anti-bot evasion. If 999 starts blocking, slow down or stop and tell Dima.
