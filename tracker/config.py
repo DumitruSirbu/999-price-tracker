@@ -35,7 +35,10 @@ USER_AGENT = (
 # Chișinău centre: Piața Marii Adunări Naționale.
 CENTER_LAT = 47.0245
 CENTER_LON = 28.8323
-RADIUS_KM = 30.0
+RADIUS_KM = 25.0          # Dima's choice, 2026-12-05 (decision 0003)
+# Locality-level pre-filter margin: villages spread over a few km, so an ad whose village centre is up to
+# this far beyond the radius is still fetched and decided by its map pin.
+LOCALITY_MARGIN_KM = 3.0
 
 # Real-estate subcategories: 1404 apartments+rooms, 1406 houses, 1407 land.
 SUBCATEGORIES = (1404, 1406, 1407)

@@ -8,6 +8,7 @@ from . import config, queries
 from .client import BudgetExhausted, Client
 from .db import Jsonb, eur
 from .normalize import normalize_advert
+from .places import locality_km
 
 log = logging.getLogger(__name__)
 
@@ -32,6 +33,15 @@ def save_advert(conn, n: dict, now: datetime) -> None:
         cols = ["id", *COLS, "features", "price_eur", "detail_fetched_at", "detail_needed"]
         vals = ", ".join(f"%({c})s" for c in cols[:-2]) + ", %(now)s, false"
         conn.execute(f"INSERT INTO listing ({', '.join(cols)}) VALUES ({vals})", params)
+    # Scope: the map pin wins; otherwise the village distance; otherwise undecided.
+    lk = locality_km(n["locality"], n["region"])
+    if n["dist_center_km"] is not None:
+        scope = n["dist_center_km"] <= config.RADIUS_KM
+    elif lk is not None:
+        scope = lk <= config.RADIUS_KM
+    else:
+        scope = None
+    conn.execute("UPDATE listing SET in_scope=%s, locality_km=%s WHERE id=%s", (scope, lk, n["id"]))
     last = conn.execute("SELECT price, currency FROM price_observation WHERE listing_id=%s "
                         "ORDER BY observed_at DESC LIMIT 1", (n["id"],)).fetchone()
     if last is None or (last["price"] is not None and n["price"] is not None and
@@ -51,7 +61,7 @@ def removed_state(ad: dict | None) -> str:
 
 def fetch_details(conn, client: Client, salt: str, limit: int) -> dict:
     ids = [r["id"] for r in conn.execute(
-        """SELECT id FROM listing WHERE detail_needed
+        """SELECT id FROM listing WHERE detail_needed AND in_scope IS NOT FALSE
            ORDER BY (detail_fetched_at IS NULL) DESC, first_seen_at DESC LIMIT %s""", (limit,))]
     stats = {"fetched": 0, "removed": 0}
     for lid in ids:

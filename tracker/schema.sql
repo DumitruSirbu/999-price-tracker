@@ -56,6 +56,11 @@ CREATE INDEX IF NOT EXISTS listing_property_idx ON listing (property_id);
 CREATE INDEX IF NOT EXISTS listing_fts_idx ON listing USING gin (
   to_tsvector('simple', coalesce(title,'') || ' ' || coalesce(body_ro,'') || ' ' || coalesce(body_ru,'')));
 
+-- Scope (added 2026-12-05): true = within RADIUS_KM, false = outside (kept, not refreshed),
+-- NULL = undecided (unknown locality, details pending).
+ALTER TABLE listing ADD COLUMN IF NOT EXISTS in_scope boolean;
+ALTER TABLE listing ADD COLUMN IF NOT EXISTS locality_km numeric(6,2);
+
 -- Price history: one row each time we observe a different price (plus the first one).
 CREATE TABLE IF NOT EXISTS price_observation (
   listing_id   bigint NOT NULL REFERENCES listing(id),
@@ -135,7 +140,7 @@ SELECT l.id, l.subcategory_id, l.offer_type, l.region, l.locality, l.sector, l.r
        (SELECT p.price_eur FROM price_observation p WHERE p.listing_id = l.id
          ORDER BY p.observed_at DESC LIMIT 1) AS last_price_eur,
        (SELECT count(*) FROM price_observation p WHERE p.listing_id = l.id) AS n_price_points,
-       l.first_seen_at, l.last_seen_at, l.removed_at
+       l.first_seen_at, l.last_seen_at, l.removed_at, l.in_scope
 FROM listing l;
 
 -- ===== Dashboard-owned tables. The scraper never writes here; the dashboard never writes elsewhere. =====
@@ -174,7 +179,7 @@ WITH obs AS (
          row_number() OVER (PARTITION BY l.property_id, date_trunc('month', p.observed_at)
                             ORDER BY p.observed_at DESC) AS rn
   FROM price_observation p JOIN listing l ON l.id = p.listing_id
-  WHERE p.price_eur IS NOT NULL AND l.property_id IS NOT NULL
+  WHERE p.price_eur IS NOT NULL AND l.property_id IS NOT NULL AND l.in_scope
 )
 SELECT subcategory_id, offer_type, region, locality, sector, month,
        count(*) AS properties,

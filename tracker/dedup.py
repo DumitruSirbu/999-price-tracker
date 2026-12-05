@@ -177,7 +177,7 @@ COLS = ("id subcategory_id offer_type_id rooms floor floors_total area_m2 land_a
 
 def run_dedup(conn) -> dict:
     listings = {r["id"]: r for r in conn.execute(
-        f"SELECT {', '.join(COLS)} FROM listing WHERE detail_fetched_at IS NOT NULL")}
+        f"SELECT {', '.join(COLS)} FROM listing WHERE detail_fetched_at IS NOT NULL AND in_scope IS NOT FALSE")}
     photos = [(r["listing_id"], r["phash"]) for r in conn.execute(
         "SELECT lp.listing_id, p.phash FROM listing_photo lp JOIN photo p ON p.id=lp.photo_id "
         "WHERE p.phash IS NOT NULL")]

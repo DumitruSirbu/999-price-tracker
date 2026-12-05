@@ -66,8 +66,8 @@ def fetch_images(conn, client: Client, settings: Settings, limit_listings: int) 
     rows = conn.execute(
         """SELECT id, features->'14'->'value' AS names FROM listing
            WHERE NOT images_done AND detail_fetched_at IS NOT NULL AND removed_at IS NULL
-             AND (dist_center_km IS NULL OR dist_center_km <= %s)
-           ORDER BY first_seen_at DESC LIMIT %s""", (config.RADIUS_KM, limit_listings)).fetchall()
+             AND in_scope
+           ORDER BY first_seen_at DESC LIMIT %s""", (limit_listings,)).fetchall()
     stats = {"listings": 0, "downloaded": 0, "reused": 0, "missing": 0}
     for r in rows:
         names = (r["names"] or [])[: settings.images_per_listing]

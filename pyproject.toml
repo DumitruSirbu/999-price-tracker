@@ -26,7 +26,7 @@ build-backend = "setuptools.build_meta"
 packages = ["tracker"]
 
 [tool.setuptools.package-data]
-tracker = ["schema.sql"]
+tracker = ["schema.sql", "places.csv"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

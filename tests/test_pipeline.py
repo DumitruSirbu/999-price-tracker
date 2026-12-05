@@ -89,3 +89,28 @@ def test_pipeline(monkeypatch):
         after = {r["id"]: r["property_id"] for r in conn.execute("SELECT id, property_id FROM listing")}
         assert before == after
         assert conn.execute("SELECT count(*) AS n FROM locality_month_stats").fetchone()["n"] >= 1
+
+
+def test_scope_filter(monkeypatch):
+    """Ads in villages beyond 25+3 km are never stored; a pin beyond 25 km marks an ad out of scope."""
+    from tracker import config as cfg
+    with db.connect(URL) as conn:
+        conn.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;"); conn.commit()
+        db.init_schema(conn)
+        f = Fake()
+        far = copy.deepcopy(SEARCH_AD); far["id"] = "9"; far["city"]["value"]["translated"] = "Bulboaca"
+        far["region"]["value"]["translated"] = "Anenii Noi"
+        orig = f.graphql
+        def g(q, v=None, lang="ro"):
+            r = orig(q, v, lang)
+            if "searchAds" in q and v["input"]["subCategoryId"] == 1404:
+                r["searchAds"]["ads"].append(far); r["searchAds"]["count"] += 1
+            return r
+        f.graphql = g
+        st = sweep(conn, f)
+        assert st["outside"] == 1 and st["new"] == 3
+        assert conn.execute("SELECT count(*) AS n FROM listing WHERE id=9").fetchone()["n"] == 0
+        # pin of ad 3 beyond the radius -> out of scope after details
+        monkeypatch.setattr(cfg, "RADIUS_KM", 3.0)
+        fetch_details(conn, f, "salt", 100)
+        assert conn.execute("SELECT count(*) AS n FROM listing WHERE in_scope IS FALSE").fetchone()["n"] == 3

@@ -11,6 +11,7 @@ from . import config, queries
 from .client import Client
 from .db import eur
 from .normalize import normalize_search_ad
+from .places import locality_km
 
 log = logging.getLogger(__name__)
 
@@ -33,20 +34,34 @@ def refresh_fx(conn, client: Client) -> None:
     conn.commit()
 
 
+def scope_from_locality(lk: float | None) -> bool | None:
+    """True inside the radius, None when undecided (unknown village, or in the margin band: pin decides)."""
+    if lk is None or lk > config.RADIUS_KM:
+        return None
+    return True
+
+
 def upsert_seen(conn, subcat: int, ad: dict, now: datetime) -> str:
-    """Returns 'new' | 'price' | 'bumped' | 'same'."""
-    price_eur = eur(conn, ad["price"], ad["currency"])
-    row = conn.execute("SELECT price, currency, reseted_at, removed_at FROM listing WHERE id=%s",
+    """Returns 'new' | 'price' | 'bumped' | 'same' | 'outside'."""
+    lk = locality_km(ad["locality"], ad["region"])
+    row = conn.execute("SELECT price, currency, reseted_at, removed_at, in_scope FROM listing WHERE id=%s",
                        (ad["id"],)).fetchone()
+    if lk is not None and lk > config.RADIUS_KM + config.LOCALITY_MARGIN_KM:
+        if row is not None and row["in_scope"] is not False:
+            conn.execute("UPDATE listing SET in_scope=false, locality_km=%s WHERE id=%s", (lk, ad["id"]))
+        return "outside"
+    if row is not None and row["in_scope"] is False:
+        return "outside"          # decided by map pin earlier
+    price_eur = eur(conn, ad["price"], ad["currency"])
     if row is None:
         conn.execute(
             """INSERT INTO listing (id, subcategory_id, title, state, price, currency, price_eur, price_mode,
                    offer_type, offer_type_id, region_id, region, locality_id, locality, reseted_at,
-                   first_seen_at, last_seen_at, detail_needed)
-               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,true)""",
+                   first_seen_at, last_seen_at, detail_needed, locality_km, in_scope)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,true,%s,%s)""",
             (ad["id"], subcat, ad["title"], ad["state"], ad["price"], ad["currency"], price_eur,
              ad["price_mode"], ad["offer_type"], ad["offer_type_id"], ad["region_id"], ad["region"],
-             ad["locality_id"], ad["locality"], ad["reseted_at"], now, now))
+             ad["locality_id"], ad["locality"], ad["reseted_at"], now, now, lk, scope_from_locality(lk)))
         conn.execute("INSERT INTO price_observation (listing_id, observed_at, price, currency, price_eur, source) "
                      "VALUES (%s,%s,%s,%s,%s,'sweep')", (ad["id"], now, ad["price"], ad["currency"], price_eur))
         return "new"
@@ -73,7 +88,7 @@ def upsert_seen(conn, subcat: int, ad: dict, now: datetime) -> str:
 
 def sweep(conn, client: Client, subcats=config.SUBCATEGORIES) -> dict:
     refresh_fx(conn, client)
-    stats = {"new": 0, "price": 0, "bumped": 0, "same": 0, "missing": 0}
+    stats = {"new": 0, "price": 0, "bumped": 0, "same": 0, "outside": 0, "missing": 0}
     for sub in subcats:
         started = datetime.now(timezone.utc)
         skip, count, seen = 0, None, set()
@@ -100,6 +115,7 @@ def sweep(conn, client: Client, subcats=config.SUBCATEGORIES) -> dict:
             cur = conn.execute(
                 """UPDATE listing SET detail_needed=true
                    WHERE subcategory_id=%s AND removed_at IS NULL AND last_seen_at < %s
+                     AND in_scope IS NOT FALSE
                      AND (offer_type_id IS NULL OR offer_type_id = ANY(%s))""",
                 (sub, started, list(config.OFFER_TYPES)))
             stats["missing"] += cur.rowcount
