@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}{{ SUBCATEGORIES[f.cat] }} · 999 tracker{% endblock %}
+{% block main %}
+{% set land = f.cat == LAND %}
+<div class="layout">
+<form class="filters" method="get" action="/">
+  <input type="hidden" name="cat" value="{{ f.cat }}">
+  <input type="search" name="q" value="{{ f.q or '' }}" placeholder="Caută în text (ex. autonomă)">
+  {% with name='region', items=opts.region, selected=f.region, label='Raion' %}{% include "_checks.html" %}{% endwith %}
+  {% with name='locality', items=opts.locality, selected=f.locality, label='Localitate' %}{% include "_checks.html" %}{% endwith %}
+  {% with name='sector', items=opts.sector, selected=f.sector, label='Sector (Chișinău)' %}{% include "_checks.html" %}{% endwith %}
+
+  <fieldset><legend>Preț, €</legend>
+    <input name="price_min" inputmode="numeric" value="{{ f.price_min|int if f.price_min is not none else '' }}" placeholder="de la">
+    <input name="price_max" inputmode="numeric" value="{{ f.price_max|int if f.price_max is not none else '' }}" placeholder="până la">
+  </fieldset>
+  <fieldset><legend>€/{{ 'ar' if land else 'm²' }}</legend>
+    <input name="unit_min" inputmode="numeric" value="{{ f.unit_min|int if f.unit_min is not none else '' }}" placeholder="de la">
+    <input name="unit_max" inputmode="numeric" value="{{ f.unit_max|int if f.unit_max is not none else '' }}" placeholder="până la">
+  </fieldset>
+  {% if f.cat == 1404 %}
+  <fieldset><legend>Camere</legend>
+    {% for r in room_choices %}<label class="pill"><input type="checkbox" name="rooms" value="{{ r }}"{% if r in f.rooms %} checked{% endif %}> {{ r }}</label>{% endfor %}
+  </fieldset>
+  {% endif %}
+  {% if not land %}
+  <fieldset><legend>Suprafață, m²</legend>
+    <input name="area_min" inputmode="numeric" value="{{ f.area_min|int if f.area_min is not none else '' }}" placeholder="de la">
+    <input name="area_max" inputmode="numeric" value="{{ f.area_max|int if f.area_max is not none else '' }}" placeholder="până la">
+  </fieldset>
+  {% endif %}
+  {% if f.cat != 1404 %}
+  <fieldset><legend>Teren, ari</legend>
+    <input name="land_min" inputmode="decimal" value="{{ f.land_min if f.land_min is not none else '' }}" placeholder="de la">
+    <input name="land_max" inputmode="decimal" value="{{ f.land_max if f.land_max is not none else '' }}" placeholder="până la">
+  </fieldset>
+  {% endif %}
+  {% if f.cat == 1404 %}
+  <fieldset><legend>Etaj</legend>
+    <label><input type="checkbox" name="not_first" value="1"{% if f.not_first %} checked{% endif %}> nu primul</label>
+    <label><input type="checkbox" name="not_last" value="1"{% if f.not_last %} checked{% endif %}> nu ultimul</label>
+  </fieldset>
+  {% endif %}
+  {% with name='housing', items=opts.housing_type, selected=f.housing, label='Fond locativ' %}{% include "_checks.html" %}{% endwith %}
+  {% with name='condition', items=opts.condition, selected=f.condition, label='Stare' %}{% include "_checks.html" %}{% endwith %}
+  {% with name='author', items=opts.author_type, selected=f.author, label='Autor' %}{% include "_checks.html" %}{% endwith %}
+  <fieldset><legend>Altele</legend>
+    <label>Distanța max. de la centru <input name="dist_max" class="short" inputmode="decimal" value="{{ f.dist_max if f.dist_max is not none else '' }}"> km</label>
+    <label>Preț scăzut cu cel puțin <input name="drop_min" class="short" inputmode="numeric" value="{{ f.drop_min_pct or '' }}"> %</label>
+    <label>Apărut în ultimele <input name="new_days" class="short" inputmode="numeric" value="{{ f.new_days or '' }}"> zile</label>
+    <label><input type="checkbox" name="fav" value="1"{% if f.fav %} checked{% endif %}> doar favorite</label>
+    {% if opts.statuses %}<label>Status <select name="status"><option value="">oricare</option>
+      {% for st in opts.statuses %}<option{% if st == f.status %} selected{% endif %}>{{ st }}</option>{% endfor %}</select></label>{% endif %}
+    <label><input type="checkbox" name="active" value="0"{% if not f.active_only %} checked{% endif %}> include anunțurile retrase</label>
+    <label><input type="checkbox" name="undecided" value="1"{% if f.include_undecided %} checked{% endif %}> include localități nedecise (25–28 km sau necunoscute)</label>
+    <label><input type="checkbox" name="offer" value="all"{% if not f.sale_only %} checked{% endif %}> include alte oferte decât „Vând”</label>
+  </fieldset>
+  <label>Sortare <select name="sort">{% for k, v in sorts.items() %}<option value="{{ k }}"{% if k == f.sort %} selected{% endif %}>{{ v[0] }}</option>{% endfor %}</select></label>
+  <div class="actions"><button type="submit">Aplică</button> <a href="/?cat={{ f.cat }}">Resetează</a></div>
+</form>
+
+<section class="results">
+  <p class="summary"><b>{{ res.total|num }}</b> {{ 'proprietăți' if res.total != 1 else 'proprietate' }}
+    {% if res.hidden_no_details %}
+    <span class="warn">+ {{ res.hidden_no_details|num }} ascunse: filtrele de camere/suprafață/etaj/stare/sector nu se pot aplica până nu le descarcă scraperul detaliile.</span>
+    {% endif %}
+  </p>
+  <p class="muted small">Baza: {{ cov.ads|num }} anunțuri active, {{ cov.detailed|num }} cu detalii, {{ cov.with_photos|num }} cu poze; urmărite din {{ cov.since|date }}, ultima trecere {{ cov.last_sweep|date }}. Anunțurile reluate ale aceluiași obiect apar ca o singură proprietate.</p>
+  <div class="grid">
+    {% for r in res.rows %}{% include "_card.html" %}{% else %}<p>Nimic nu corespunde filtrelor.</p>{% endfor %}
+  </div>
+  {% if pages > 1 %}
+  <nav class="pager">
+    {% if page > 1 %}<a href="{{ qs(page=page-1) }}">← Înapoi</a>{% endif %}
+    <span>pagina {{ page }} din {{ pages }}</span>
+    {% if page < pages %}<a href="{{ qs(page=page+1) }}">Înainte →</a>{% endif %}
+  </nav>
+  {% endif %}
+</section>
+</div>
+{% endblock %}

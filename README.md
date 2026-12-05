@@ -3,7 +3,7 @@
 Archives 999.md real-estate ads (apartments 1404, houses 1406, land 1407) within ~30 km of Chișinău centre,
 so price history survives after 999 hides or deletes ads. Groups reposts of the same flat/plot into one
 **property** so you can follow its price across reposts. Postgres is the single source of truth; a dashboard
-(later) reads the views at the bottom of `tracker/schema.sql`.
+(`dashboard/`, see below) reads it through its own `dash_` views.
 
 ## How it works
 
@@ -85,3 +85,22 @@ One-off commands: `docker compose run --rm scraper tracker probe`.
 
 Docker does not change the outgoing IP: requests leave through the host's connection.
 On a Mac, runs only happen while Docker Desktop is running and the Mac is awake.
+
+## Dashboard
+
+```bash
+echo "DASHBOARD_PASSWORD=$(openssl rand -hex 16)" >> .env
+docker compose up -d --build dashboard        # then open http://localhost:8999 (user: dima)
+```
+* **Listings**: one card per property (reposts collapsed). Filters: raion, locality, sector, price, €/m² (€/ar for
+  land), rooms, area, land area, floor (not first/last), housing type, condition, private/agency, distance from
+  the centre, price drop %, new in the last N days, favourites/status, full-text search. Sorts include
+  biggest drop and cheapest €/m².
+* **Property page**: stored photos, price history of every ad of the property, 999's own history, details, your
+  favourite/status/note, and "same object" / "not the same object" fixes (applied at the next scraper run).
+* **Trends**: monthly median ask and €/m² per locality (stock on the market, one vote per property).
+
+Until the scraper has fetched details for an ad, only its price and locality are known: filters on rooms, area
+etc. say how many ads they had to hide for that reason. The dashboard never contacts 999.md; it writes only
+`user_mark` and `match_override`, enforced by the `dashboard_app` Postgres role. Without Docker:
+`pip install -e '.[dashboard]' && dashboard serve`.

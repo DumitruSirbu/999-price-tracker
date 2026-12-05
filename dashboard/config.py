@@ -1,0 +1,45 @@
+"""Dashboard settings. Every limit has a name, a unit and a reason."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+# Cards per listings page. 48 fills 2, 3, 4 or 6 columns evenly and keeps a page query well under 1 s.
+PAGE_SIZE = 48
+# Deepest page we serve (pages). Past this, narrowing the filters is the answer; it bounds OFFSET cost.
+MAX_PAGE = 200
+# Photos shown on a property page (count). The scraper stores at most 8 per ad, a group rarely has > 3 ads.
+MAX_PHOTOS_PER_PROPERTY = 24
+# Lines on one price-history chart (ads). Past 8 the colours stop being distinguishable; the rest are
+# still listed in the table under the chart.
+MAX_CHART_SERIES = 8
+# A trend point needs at least this many properties (count) in the month, or its median is noise.
+TREND_MIN_SAMPLE = 5
+# Localities compared on one trend chart (count): 3 colours stay distinguishable for colour-blind readers.
+TREND_MAX_LOCALITIES = 3
+# Length caps on what you type (characters): status label, note, search box.
+STATUS_MAX_LEN = 40
+NOTE_MAX_LEN = 4000
+QUERY_MAX_LEN = 200
+
+SUBCATEGORIES = {1404: "Apartamente", 1406: "Case", 1407: "Terenuri"}
+LAND = 1407
+OFFER_SALE = 776           # "Vând"; the scraper tracks only this since the first run
+STATUS_SUGGESTIONS = ("de văzut", "sunat", "văzut", "interesant", "respins")
+AD_URL = "https://999.md/ro/{id}"   # link only; the dashboard itself never requests 999.md
+
+
+@dataclass(frozen=True)
+class Settings:
+    database_url: str = field(default_factory=lambda: os.getenv(
+        "DATABASE_URL", "postgresql://tracker:tracker@localhost:5433/tracker"))
+    password: str = field(default_factory=lambda: os.getenv("DASHBOARD_PASSWORD", ""))
+    user: str = field(default_factory=lambda: os.getenv("DASHBOARD_USER", "dima"))
+    image_storage: str = field(default_factory=lambda: os.getenv("IMAGE_STORAGE", "local"))
+    image_local_dir: str = field(default_factory=lambda: os.getenv("IMAGE_LOCAL_DIR", "./data/images"))
+    # Public base URL of the R2/S3 bucket (only when IMAGE_STORAGE=s3), e.g. https://img.example.com
+    photo_public_base_url: str = field(default_factory=lambda: os.getenv("PHOTO_PUBLIC_BASE_URL", "").rstrip("/"))

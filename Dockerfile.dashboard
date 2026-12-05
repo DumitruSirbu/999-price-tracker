@@ -1,0 +1,11 @@
+# Dashboard image: same package as the scraper, plus the web extras. Never talks to 999.md.
+FROM python:3.12-slim
+WORKDIR /app
+COPY pyproject.toml README.md ./
+COPY tracker ./tracker
+COPY dashboard ./dashboard
+RUN pip install --no-cache-dir ".[dashboard]"
+ENV TZ=Europe/Chisinau PYTHONUNBUFFERED=1
+EXPOSE 8999
+# init refreshes the dash_ views and the restricted role, then serves.
+CMD ["dashboard", "serve", "--host", "0.0.0.0", "--port", "8999"]

@@ -1,0 +1,30 @@
+# 0004 Dashboard: Python, server-rendered, own views, restricted DB role (2026-12-05)
+
+**Decision.** A FastAPI app in `dashboard/` (same repo and package as the scraper), Jinja2 templates,
+charts drawn as SVG on the server, no JavaScript build. Third docker compose service, bound to
+127.0.0.1:8999, HTTP Basic auth with `DASHBOARD_PASSWORD` (refuses to start without it).
+- Reads only through its own views `dash_listing`, `dash_group`, `dash_group_month` (dashboard/sql/views.sql),
+  dropped and recreated by `dashboard init` at every start. The scraper's tables are the contract;
+  `tests/test_dashboard.py::test_views_work_on_real_scraper_output` runs the scraper pipeline and then the views.
+- Every request runs as `dashboard_app` (NOLOGIN role, `SET ROLE` after connecting): SELECT on all tables,
+  INSERT/UPDATE/DELETE only on user_mark and match_override. A test proves writes to scraper tables fail.
+- One card per property (repost group); an ad not grouped yet (no details) is its own card.
+- Only ads with `in_scope = true` by default (decision 0003); undecided ones behind a checkbox.
+- Filters that need detail fields (rooms, area, floor, condition, sector, €/m²) report how many ads they
+  had to hide because details are not fetched yet, instead of silently showing a short list.
+- Trends count the STOCK on the market each month (last known ask at month end, one vote per property),
+  not only months with a price change as the scraper's `locality_month_stats` does.
+- Never requests 999.md. Photos come from the scraper's stored copies (local dir or R2 public URL).
+- UI language: Romanian, to match the data and 999.md.
+
+**Why.** One language and one package for Claude to maintain; one user, so server rendering is plenty and
+every filtered view is a shareable URL. The role makes the "dashboard writes only its two tables" rule
+enforced by Postgres, not by review.
+
+**Alternatives.** Metabase/Grafana: cannot write marks or match fixes, weak at photos. Next.js/TypeScript:
+a second language and build chain for one user. Streamlit: awkward URL state, reruns the script per click.
+
+**Measured.** 32k synthetic ads / 50k observations on Postgres 16 (cloud sandbox): listings page queries
+0.1–0.25 s, trends page ~2 s with 13 months of history. A first version of `dash_group` took 18 s (planner
+nested-loop on a misestimate); the GROUP BY + PK-join shape fixed it. If trends gets slow as history grows,
+materialize `dash_group_month`.

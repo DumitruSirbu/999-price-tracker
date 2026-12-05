@@ -1,0 +1,92 @@
+-- Dashboard read views. Owned by the dashboard (applied by `dashboard init` / at dashboard start), read-only
+-- over scraper tables. Idempotent. Every view is prefixed dash_ so the scraper's own views stay untouched.
+--
+-- "Group" = what the dashboard shows as one card: a property (repost group) or, for an ad the dedup step has
+-- not grouped yet (no details fetched), the ad on its own. gkey = property_id, or -listing_id for lone ads.
+-- Ids are positive on both sides, so the sign tells them apart and they never collide.
+
+-- Dropped and recreated on every init so a column change never trips CREATE OR REPLACE. Nothing else
+-- depends on dash_ views (the scraper never reads them).
+DROP VIEW IF EXISTS dash_group_month, dash_group, dash_listing;
+
+CREATE VIEW dash_listing AS
+SELECT l.id, l.property_id, COALESCE(l.property_id, -l.id) AS gkey,
+       l.subcategory_id, l.offer_type, l.offer_type_id, l.title, l.state,
+       l.rooms, l.area_m2, l.land_area_ar, l.floor, l.floors_total,
+       l.housing_type, l.condition, l.author_type,
+       l.region_id, l.region, l.locality_id, l.locality, l.sector_id, l.sector, l.street,
+       l.lat, l.lon, l.geo_source, l.dist_center_km, l.locality_km, l.in_scope,
+       -- best distance we have: the ad's map pin, else its village centre (known from the sweep alone)
+       COALESCE(l.dist_center_km, l.locality_km) AS dist_km,
+       l.price, l.currency, l.price_eur, l.price_mode,
+       l.posted_at, l.reseted_at, l.first_seen_at, l.last_seen_at, l.removed_at,
+       l.detail_fetched_at IS NOT NULL AS has_details,
+       l.removed_at IS NULL AS is_active,
+       -- EUR per m2 (apartments, houses) or per ar = 100 m2 (land, subcategory 1407)
+       CASE WHEN l.subcategory_id = 1407 THEN l.price_eur / NULLIF(l.land_area_ar, 0)
+            ELSE l.price_eur / NULLIF(l.area_m2, 0) END AS eur_per_unit
+FROM listing l;
+
+-- Built as one GROUP BY over listing and then a primary-key join to the representative ad. An earlier
+-- DISTINCT ON + three joins version took 18 s on 32k synthetic ads: the planner estimated 1 row after the
+-- filters and picked a nested loop. This shape keeps every step a hash join or a PK lookup.
+CREATE VIEW dash_group AS
+WITH lp AS (    -- per ad: every EUR price we observed
+  SELECT listing_id, max(price_eur) AS mx, min(price_eur) AS mn, min(observed_at) AS first_at,
+         (array_agg(price_eur ORDER BY observed_at))[1] AS fst, count(*) AS n, max(observed_at) AS last_at
+  FROM price_observation WHERE price_eur IS NOT NULL GROUP BY listing_id
+), g AS (
+  SELECT COALESCE(l.property_id, -l.id) AS gkey,
+         -- the ad that represents the group: an active one, most recently seen
+         (array_agg(l.id ORDER BY l.removed_at IS NULL DESC, l.last_seen_at DESC, l.id DESC))[1] AS rep_id,
+         count(*) AS n_ads, count(*) FILTER (WHERE l.removed_at IS NULL) AS n_active,
+         min(l.first_seen_at) AS group_first_seen_at, min(l.posted_at) AS group_first_posted_at,
+         max(lp.mx) AS max_eur, min(lp.mn) AS min_eur,
+         (array_agg(lp.fst ORDER BY lp.first_at) FILTER (WHERE lp.fst IS NOT NULL))[1] AS first_eur,
+         sum(lp.n) AS n_obs, max(lp.last_at) AS last_obs_at
+  FROM listing l LEFT JOIN lp ON lp.listing_id = l.id
+  GROUP BY 1
+), mark AS (    -- a mark on the property wins over a mark on one of its ads
+  SELECT DISTINCT ON (gkey) gkey, favorite, status, note FROM (
+    SELECT um.property_id AS gkey, 0 AS pri, um.updated_at, um.favorite, um.status, um.note
+      FROM user_mark um WHERE um.property_id IS NOT NULL
+    UNION ALL
+    SELECT COALESCE(l.property_id, -l.id), 1, um.updated_at, um.favorite, um.status, um.note
+      FROM user_mark um JOIN listing l ON l.id = um.listing_id
+  ) m ORDER BY gkey, pri, updated_at DESC
+)
+SELECT d.*, g.n_ads, g.n_active, g.group_first_seen_at, g.group_first_posted_at,
+       g.max_eur, g.min_eur, g.first_eur, g.n_obs, g.last_obs_at,
+       CASE WHEN d.price_eur IS NOT NULL AND g.max_eur > 0
+            THEN 1 - d.price_eur / g.max_eur END AS drop_frac,      -- 0.10 = 10% below the group's highest ask
+       COALESCE(mark.favorite, false) AS favorite, mark.status AS mark_status, mark.note AS mark_note
+FROM g JOIN dash_listing d ON d.id = g.rep_id
+LEFT JOIN mark ON mark.gkey = g.gkey;
+
+-- One row per (month, group) the group was on the market that month, with its last known EUR ask by month end.
+-- Unlike the scraper's locality_month_stats (which only sees months with a price change, i.e. new or changed
+-- asks), this is the STOCK of asks on offer that month. Before tracking began we know nothing, so the first
+-- month is simply everything on the market then.
+CREATE VIEW dash_group_month AS
+WITH obs AS (   -- each observed price holds until the next observation of the same ad
+  SELECT p.listing_id, p.observed_at, p.price_eur,
+         lead(p.observed_at) OVER (PARTITION BY p.listing_id ORDER BY p.observed_at) AS next_at
+  FROM price_observation p WHERE p.price_eur IS NOT NULL
+), held AS (    -- months whose END this price was still the ad's ask, and the ad still on the market
+  SELECT o.listing_id, o.price_eur, gs::date AS month
+  FROM obs o JOIN listing l ON l.id = o.listing_id AND l.in_scope
+  CROSS JOIN LATERAL generate_series(
+      date_trunc('month', o.observed_at),
+      LEAST(COALESCE(date_trunc('month', o.next_at) - interval '1 month', date_trunc('month', now())),
+            COALESCE(date_trunc('month', l.removed_at), date_trunc('month', now()))),
+      interval '1 month') gs
+)
+SELECT DISTINCT ON (h.month, COALESCE(l.property_id, -l.id))
+       h.month, COALESCE(l.property_id, -l.id) AS gkey, l.subcategory_id, l.offer_type_id,
+       l.region, l.locality, l.sector,
+       CASE WHEN l.subcategory_id = 1407 THEN l.land_area_ar ELSE l.area_m2 END AS size,
+       h.price_eur,
+       h.price_eur / NULLIF(CASE WHEN l.subcategory_id = 1407 THEN l.land_area_ar ELSE l.area_m2 END, 0)
+         AS eur_per_unit
+FROM held h JOIN listing l ON l.id = h.listing_id
+ORDER BY h.month, COALESCE(l.property_id, -l.id), l.id DESC;  -- several live ads of one property count once

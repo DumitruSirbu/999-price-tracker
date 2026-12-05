@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Tendințe · 999 tracker{% endblock %}
+{% block main %}
+<h1>Tendințe: {{ SUBCATEGORIES[cat] }}</h1>
+<form method="get" class="inline">
+  <select name="cat">{% for id, name in SUBCATEGORIES.items() %}<option value="{{ id }}"{% if id == cat %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+  {% for i in range(max_locs) %}
+  <select name="locality"><option value="">{{ 'Toate localitățile' if i == 0 else '—' }}</option>
+    {% for t in table %}{% if t.locality %}<option{% if locs|length > i and locs[i] == t.locality %} selected{% endif %}>{{ t.locality }}</option>{% endif %}{% endfor %}
+  </select>
+  {% endfor %}
+  <button type="submit">Arată</button>
+</form>
+<p class="muted small">Mediana prețurilor cerute pentru obiectele aflate în vânzare în fiecare lună (un vot per proprietate, nu per anunț; ultimul preț cunoscut în acea lună). Lunile cu mai puțin de {{ min_n }} proprietăți sunt omise. Datele încep de când rulează scraperul, deci primele luni conțin tot stocul existent atunci.</p>
+{% if data|length > 1 %}<p class="legend">{% for k in data %}<span><i style="background:{{ series_colors[loop.index0] }}"></i>{{ k or 'Toate localitățile' }}</span>{% endfor %}</p>{% endif %}
+<div class="two even">
+  <section><h2>Preț median (€)</h2>{{ chart_price|safe }}</section>
+  <section><h2>€/{{ unit }} median</h2>{{ chart_unit|safe }}</section>
+</div>
+<details><summary>Tabel lunar</summary>
+<table><tr><th>Localitate</th><th>Luna</th><th>Proprietăți</th><th>Preț median</th><th>€/{{ unit }} median</th></tr>
+{% for k, rows in data.items() %}{% for r in rows %}<tr><td>{{ k or 'Toate' }}</td><td>{{ r.month.strftime('%m.%Y') }}</td><td>{{ r.n }}</td><td>{{ r.median_eur|eur }}</td><td>{{ r.median_unit|num }}</td></tr>{% endfor %}{% endfor %}
+</table></details>
+
+<h2>Pe localități, luna curentă</h2>
+<table>
+  <tr><th>Localitate</th><th>În vânzare</th><th>Preț median</th><th>€/{{ unit }} median</th><th>vs. acum 3 luni</th><th>vs. acum 12 luni</th></tr>
+  {% for t in table %}
+  {% set d3 = ((t.med_unit / t.med_unit_3m - 1) * 100) if t.med_unit and t.med_unit_3m else none %}
+  {% set d12 = ((t.med_unit / t.med_unit_12m - 1) * 100) if t.med_unit and t.med_unit_12m else none %}
+  <tr><td><a href="/?cat={{ cat }}&amp;locality={{ t.locality|urlencode }}">{{ t.locality or '?' }}</a></td><td>{{ t.n }}</td><td>{{ t.med|eur }}</td><td>{{ t.med_unit|num }}</td>
+    <td>{% if d3 is not none and t.n >= min_n %}{{ '%+.1f'|format(d3) }}%{% else %}–{% endif %}</td>
+    <td>{% if d12 is not none and t.n >= min_n %}{{ '%+.1f'|format(d12) }}%{% else %}–{% endif %}</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

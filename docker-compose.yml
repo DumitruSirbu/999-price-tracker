@@ -29,5 +29,22 @@ services:
       - ./data:/app/data           # photos (when IMAGE_STORAGE=local)
       - ./logs:/app/logs           # daily logs + once-per-day markers
 
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile.dashboard
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env                   # needs DASHBOARD_PASSWORD; refuses to start without it
+    environment:
+      DATABASE_URL: postgresql://tracker:tracker@db:5432/tracker
+      IMAGE_LOCAL_DIR: /app/data/images
+    ports:
+      - "127.0.0.1:8999:8999"       # this machine only; on a VPS put a TLS reverse proxy or an SSH tunnel in front
+    volumes:
+      - ./data:/app/data:ro          # photos the scraper stored; read-only here
+
 volumes:
   pgdata:

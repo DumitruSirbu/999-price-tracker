@@ -1,0 +1,188 @@
+"""Dashboard tests. Pure-Python parts always run; database parts need TEST_DATABASE_URL (drops the schema!)."""
+import base64
+import os
+from datetime import datetime, timedelta, timezone
+
+import psycopg
+import pytest
+from starlette.datastructures import QueryParams
+
+from dashboard import queries
+from dashboard.queries import Filters
+
+URL = os.getenv("TEST_DATABASE_URL")
+needs_db = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL not set")
+NOW = datetime.now(timezone.utc)
+
+
+# ---------- pure ----------
+
+def test_filters_drop_malformed_values():
+    f = Filters.parse(QueryParams("cat=9999&price_min=abc&price_max=80 000&rooms=2&rooms=7&rooms=4%2B"
+                                  "&sort=evil;drop&page=-3&drop_min=500"))
+    assert f.cat == 1404 and f.price_min is None and f.price_max == 80000
+    assert f.rooms == ["2", "4+"] and f.sort == "new" and f.page == 1 and f.drop_min_pct is None
+
+
+def test_detail_only_filters_are_flagged():
+    assert not Filters.parse(QueryParams("price_max=1000&locality=Bubuieci")).uses_details()
+    assert Filters.parse(QueryParams("rooms=2")).uses_details()
+    assert Filters.parse(QueryParams("area_min=40")).uses_details()
+
+
+def test_sort_and_columns_never_come_from_input():
+    for f in (Filters.parse(QueryParams("sort=price_asc")),):
+        assert queries.SORTS[f.sort][1].startswith("price_eur")
+    sql = " ".join(p[0] for p in Filters.parse(QueryParams("q=x'; drop table listing;--&locality=a'b")).where())
+    assert "drop table" not in sql and "a'b" not in sql
+
+
+def test_parse_ad_ref():
+    assert queries.parse_ad_ref("https://999.md/ro/98765432") == 98765432
+    assert queries.parse_ad_ref("98765432") == 98765432
+    assert queries.parse_ad_ref("hello") is None
+
+
+# ---------- database ----------
+
+def _listing(conn, id, price, *, prop=None, sub=1404, rooms=2, area=50, details=True, first_seen=None,
+             removed=None, locality="Chișinău", in_scope=True, obs=None):
+    first_seen = first_seen or NOW - timedelta(days=10)
+    conn.execute(
+        """INSERT INTO listing (id, subcategory_id, offer_type_id, title, rooms, area_m2, land_area_ar, floor,
+               floors_total, locality, region, price, currency, price_eur, first_seen_at, last_seen_at,
+               detail_fetched_at, removed_at, property_id, in_scope, state)
+           VALUES (%s,%s,776,%s,%s,%s,%s,3,9,%s,'Chișinău mun.',%s,'EUR',%s,%s,%s,%s,%s,%s,%s,'AD_STATE_PUBLIC')""",
+        (id, sub, f"ad {id}", rooms if details else None, area if details else None,
+         10 if sub == 1407 else None, locality, price, price, first_seen, removed or NOW,
+         NOW if details else None, removed, prop, in_scope))
+    for t, p in (obs or [(first_seen, price)]):
+        conn.execute("INSERT INTO price_observation (listing_id, observed_at, price, currency, price_eur, source) "
+                     "VALUES (%s,%s,%s,'EUR',%s,'sweep')", (id, t, p, p))
+
+
+@pytest.fixture
+def conn():
+    from tracker import db as tdb
+    from dashboard import db as ddb
+    with psycopg.connect(URL, autocommit=True) as c:
+        c.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
+    with tdb.connect(URL) as c:
+        tdb.init_schema(c)
+        for pid in (1, 2):
+            c.execute("INSERT INTO property (id) VALUES (%s)", (pid,))
+        # Property 1: reposted; first ad asked 80k, the repost asks 72k (10% drop).
+        _listing(c, 101, 80000, prop=1, removed=NOW - timedelta(days=5), first_seen=NOW - timedelta(days=70))
+        _listing(c, 102, 72000, prop=1)
+        _listing(c, 103, 50000, prop=2, rooms=1, area=35)
+        _listing(c, 104, 60000, details=False)                      # waiting for details
+        _listing(c, 105, 30000, details=False, in_scope=False)      # outside 25 km
+        _listing(c, 106, 15000, sub=1407, details=True)            # land, 10 ar
+        c.commit()
+    ddb.init(URL)
+    ddb.init(URL)  # idempotent
+    with ddb.connect(URL) as c:
+        yield c
+
+
+@needs_db
+def test_reposts_collapse_into_one_group_with_drop(conn):
+    res = queries.search(conn, Filters.parse(QueryParams("")))
+    by = {r["gkey"]: r for r in res["rows"]}
+    assert set(by) == {1, 2, -104}          # 105 out of scope, 106 is land
+    assert by[1]["id"] == 102 and by[1]["n_ads"] == 2 and by[1]["max_eur"] == 80000
+    assert abs(by[1]["drop_frac"] - 0.10) < 1e-9
+    assert queries.search(conn, Filters.parse(QueryParams("drop_min=10")))["total"] == 1
+    assert queries.search(conn, Filters.parse(QueryParams("undecided=1")))["total"] == 3   # false stays out
+
+
+@needs_db
+def test_detail_filters_report_hidden_ads(conn):
+    res = queries.search(conn, Filters.parse(QueryParams("rooms=2")))
+    assert [r["gkey"] for r in res["rows"]] == [1]
+    assert res["hidden_no_details"] == 1   # ad 104 could be a 2-room flat; we say so instead of hiding it
+
+
+@needs_db
+def test_land_price_per_ar(conn):
+    r = queries.search(conn, Filters.parse(QueryParams("cat=1407")))["rows"][0]
+    assert r["eur_per_unit"] == 1500
+
+
+@needs_db
+def test_role_cannot_write_scraper_tables(conn):
+    for sql in ("UPDATE listing SET price=1", "DELETE FROM price_observation", "INSERT INTO property DEFAULT VALUES",
+                "UPDATE property_link SET score=0", "DELETE FROM photo"):
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute(sql)
+        conn.rollback()
+
+
+@needs_db
+def test_marks_and_overrides(conn):
+    queries.save_mark(conn, 1, True, "de văzut", "sună vineri")
+    queries.save_mark(conn, -104, True, None, None)
+    queries.save_mark(conn, 1, True, "sunat", "")          # upsert, not a second row
+    assert conn.execute("SELECT count(*) AS n FROM user_mark").fetchone()["n"] == 2
+    favs = queries.search(conn, Filters.parse(QueryParams("fav=1")))["rows"]
+    assert {r["gkey"] for r in favs} == {1, -104}
+    assert next(r for r in favs if r["gkey"] == 1)["mark_status"] == "sunat"
+    assert queries.split_ad(conn, 101, [101, 102]) == 1
+    queries.merge_ads(conn, 103, 102)
+    with pytest.raises(LookupError):
+        queries.merge_ads(conn, 103, 999999)
+    rows = conn.execute("SELECT listing_a, listing_b, same FROM match_override ORDER BY 1, 2").fetchall()
+    assert [(r["listing_a"], r["listing_b"], r["same"]) for r in rows] == [(101, 102, False), (102, 103, True)]
+
+
+@needs_db
+def test_trend_counts_unchanged_asks_every_month(conn):
+    # Ad 101 was seen ~70 days ago with no price change after; it must still count in the following month,
+    # which locality_month_stats (built from price changes only) would miss.
+    rows = conn.execute("SELECT month FROM dash_group_month WHERE gkey = 1 ORDER BY month").fetchall()
+    months = [r["month"] for r in rows]
+    assert len(months) == len(set(months)) >= 3   # one row per month, each month on market
+
+
+@needs_db
+def test_app_pages_auth_and_csrf(conn, monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+    from dashboard.app import create_app
+    from dashboard.config import Settings
+    app = create_app(Settings(database_url=URL, password="pw", user="u", image_local_dir=str(tmp_path)))
+    c = TestClient(app)
+    assert c.get("/").status_code == 401
+    assert c.get("/", auth=("u", "wrong")).status_code == 401
+    c.auth = ("u", "pw")
+    for path in ("/", "/?cat=1407", "/?rooms=2&sort=drop", "/p/1", "/trends", "/trends?cat=1404&locality=Chișinău"):
+        r = c.get(path)
+        assert r.status_code == 200, path
+    assert "ascunse" in c.get("/?rooms=2").text
+    assert c.get("/a/101", follow_redirects=False).headers["location"] == "/p/1"
+    assert c.get("/a/104").status_code == 200
+    assert c.get("/photo/../../etc/passwd").status_code == 404
+    assert c.post("/g/1/mark", data={"favorite": "1"}, headers={"origin": "https://evil.example"}).status_code == 403
+    r = c.post("/g/1/mark", data={"favorite": "1", "status": "de văzut"}, follow_redirects=False)
+    assert r.status_code == 303
+    assert "de văzut" in c.get("/p/1").text
+
+
+def test_app_refuses_to_start_without_password():
+    from dashboard.app import create_app
+    from dashboard.config import Settings
+    with pytest.raises(SystemExit):
+        create_app(Settings(password=""))
+
+
+@needs_db
+def test_views_work_on_real_scraper_output(monkeypatch):
+    """Contract test: run the scraper's own pipeline with its fake 999, then every dash_ view and page."""
+    from tests.test_pipeline import test_pipeline
+    test_pipeline(monkeypatch)
+    from dashboard import db as ddb
+    ddb.init(URL)
+    with ddb.connect(URL) as c:
+        for v in ("dash_listing", "dash_group", "dash_group_month"):
+            c.execute(f"SELECT * FROM {v}").fetchall()
+        res = queries.search(c, Filters.parse(QueryParams("active=0&undecided=1")))
+        assert res["total"] >= 1

@@ -6,6 +6,9 @@ _Last updated: 2026-12-05_
 - Scraper v0.1: sweep, details, images, dedup, daily; politeness floors; Postgres schema + views;
   dashboard-owned tables (user_mark, match_override). Unit tests + one end-to-end test against Postgres
   with a fake 999.md.
+- Dashboard v0.1 (decision 0004): listings with 999-style filters, property page (photos, price history across
+  reposts, marks, merge/split fixes), trends by locality. Tested against Postgres 16 with synthetic data only;
+  not yet run on Dima's Mac or against real scraped data.
 
 ## Verified live
 - GraphQL queries (search at 200/page, advert detail, rates) against 999.md from Dima's Mac, 2026-12-05.
@@ -24,4 +27,6 @@ _Last updated: 2026-12-05_
 3. Check what `advert` returns for a deleted / never-existing id (very high id).
 4. Look at the first dedup results by hand; tune thresholds; record in docs/decisions/.
 5. Schedule daily run (launchd). Decide on R2 vs local images.
-6. Dashboard: language and design TBD.
+6. Dashboard: run it on the Mac (`docker compose up -d --build dashboard`, set DASHBOARD_PASSWORD in .env),
+   check pages against real data. Ideas not built: map view (needs OSM tiles), saved searches with
+   "new matches" alerts, comparing a property to its locality's median.

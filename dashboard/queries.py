@@ -1,0 +1,374 @@
+"""SQL for the dashboard. Every value goes through a bound parameter; only fixed fragments are formatted in."""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Any
+
+from . import config
+
+SORTS = {
+    "new": ("Cele mai noi", "group_first_seen_at DESC, id DESC"),
+    "updated": ("Preț schimbat recent", "last_obs_at DESC NULLS LAST, id DESC"),
+    "price_asc": ("Preț crescător", "price_eur ASC NULLS LAST, id DESC"),
+    "price_desc": ("Preț descrescător", "price_eur DESC NULLS LAST, id DESC"),
+    "unit_asc": ("€/m² (€/ar) crescător", "eur_per_unit ASC NULLS LAST, id DESC"),
+    "drop": ("Cea mai mare scădere", "drop_frac DESC NULLS LAST, id DESC"),
+    "area_desc": ("Suprafață descrescător", "COALESCE(area_m2, land_area_ar) DESC NULLS LAST, id DESC"),
+}
+ROOM_CHOICES = ("1", "2", "3", "4+")
+
+
+def _num(v: str | None) -> float | None:
+    if v is None or not v.strip():
+        return None
+    try:
+        x = float(v.replace(",", ".").replace(" ", ""))
+    except ValueError:
+        return None
+    return x if x >= 0 and x < 1e12 else None
+
+
+def _int(v: str | None, lo: int, hi: int) -> int | None:
+    x = _num(v)
+    return int(x) if x is not None and lo <= x <= hi else None
+
+
+@dataclass
+class Filters:
+    cat: int = 1404
+    sale_only: bool = True
+    active_only: bool = True
+    include_undecided: bool = False
+    region: list[str] = field(default_factory=list)
+    locality: list[str] = field(default_factory=list)
+    sector: list[str] = field(default_factory=list)
+    price_min: float | None = None
+    price_max: float | None = None
+    unit_min: float | None = None
+    unit_max: float | None = None
+    rooms: list[str] = field(default_factory=list)
+    area_min: float | None = None
+    area_max: float | None = None
+    land_min: float | None = None
+    land_max: float | None = None
+    not_first: bool = False
+    not_last: bool = False
+    housing: list[str] = field(default_factory=list)
+    condition: list[str] = field(default_factory=list)
+    author: list[str] = field(default_factory=list)
+    dist_max: float | None = None
+    drop_min_pct: float | None = None
+    new_days: int | None = None
+    fav: bool = False
+    status: str | None = None
+    q: str | None = None
+    sort: str = "new"
+    page: int = 1
+
+    @classmethod
+    def parse(cls, qp) -> "Filters":
+        """qp: a multi-dict (starlette QueryParams). Unknown or malformed values are dropped, never guessed."""
+        g = qp.get
+        many = lambda k: [v for v in qp.getlist(k) if v and len(v) <= 200]
+        cat = _int(g("cat"), 0, 10**6)
+        f = cls(
+            cat=cat if cat in config.SUBCATEGORIES else 1404,
+            sale_only=g("offer", "sale") != "all",
+            active_only=g("active", "1") != "0",
+            include_undecided=g("undecided") == "1",
+            region=many("region"), locality=many("locality"), sector=many("sector"),
+            price_min=_num(g("price_min")), price_max=_num(g("price_max")),
+            unit_min=_num(g("unit_min")), unit_max=_num(g("unit_max")),
+            rooms=[r for r in qp.getlist("rooms") if r in ROOM_CHOICES],
+            area_min=_num(g("area_min")), area_max=_num(g("area_max")),
+            land_min=_num(g("land_min")), land_max=_num(g("land_max")),
+            not_first=g("not_first") == "1", not_last=g("not_last") == "1",
+            housing=many("housing"), condition=many("condition"), author=many("author"),
+            dist_max=_num(g("dist_max")),
+            drop_min_pct=_int(g("drop_min"), 1, 100),
+            new_days=_int(g("new_days"), 1, 3650),
+            fav=g("fav") == "1",
+            status=(g("status") or "").strip()[: config.STATUS_MAX_LEN] or None,
+            q=(g("q") or "").strip()[: config.QUERY_MAX_LEN] or None,
+            sort=g("sort") if g("sort") in SORTS else "new",
+            page=_int(g("page"), 1, config.MAX_PAGE) or 1,
+        )
+        return f
+
+    def where(self) -> list[tuple[str, list[Any], bool]]:
+        """(sql, params, needs_details). needs_details: the column is only filled once the scraper has fetched
+        the ad's detail page, so ads still waiting for details can't match it (we count them separately)."""
+        w: list[tuple[str, list[Any], bool]] = [("subcategory_id = %s", [self.cat], False)]
+        add = lambda sql, params=(), det=False: w.append((sql, list(params), det))
+        if self.sale_only:
+            add("offer_type_id = %s", [config.OFFER_SALE])
+        if self.active_only:
+            add("n_active > 0")
+        # Scraper decision 0003: in_scope true = within the radius, false = outside, NULL = not decided yet.
+        add("in_scope IS NOT FALSE" if self.include_undecided else "in_scope")
+        if self.region:
+            add("region = ANY(%s)", [self.region])
+        if self.locality:
+            add("locality = ANY(%s)", [self.locality])
+        if self.sector:
+            add("sector = ANY(%s)", [self.sector], True)
+        if self.price_min is not None:
+            add("price_eur >= %s", [self.price_min])
+        if self.price_max is not None:
+            add("price_eur <= %s", [self.price_max])
+        if self.unit_min is not None:
+            add("eur_per_unit >= %s", [self.unit_min], True)
+        if self.unit_max is not None:
+            add("eur_per_unit <= %s", [self.unit_max], True)
+        if self.rooms:
+            exact = [int(r) for r in self.rooms if r.isdigit()]
+            parts, params = [], []
+            if exact:
+                parts.append("rooms = ANY(%s)"); params.append(exact)
+            if "4+" in self.rooms:
+                parts.append("rooms >= 4")
+            add("(" + " OR ".join(parts) + ")", params, True)
+        if self.area_min is not None:
+            add("area_m2 >= %s", [self.area_min], True)
+        if self.area_max is not None:
+            add("area_m2 <= %s", [self.area_max], True)
+        if self.land_min is not None:
+            add("land_area_ar >= %s", [self.land_min], True)
+        if self.land_max is not None:
+            add("land_area_ar <= %s", [self.land_max], True)
+        if self.not_first:
+            add("floor > 1", (), True)
+        if self.not_last:
+            add("floor < floors_total", (), True)
+        if self.housing:
+            add("housing_type = ANY(%s)", [self.housing], True)
+        if self.condition:
+            add("condition = ANY(%s)", [self.condition], True)
+        if self.author:
+            add("author_type = ANY(%s)", [self.author], True)
+        if self.dist_max is not None:
+            add("dist_km <= %s", [self.dist_max])
+        if self.drop_min_pct is not None:
+            add("drop_frac >= %s", [self.drop_min_pct / 100])
+        if self.new_days is not None:
+            add("group_first_seen_at >= now() - make_interval(days => %s)", [self.new_days])
+        if self.fav:
+            add("favorite")
+        if self.status:
+            add("mark_status = %s", [self.status])
+        if self.q:
+            add("""gkey IN (SELECT COALESCE(property_id, -id) FROM listing WHERE
+                   to_tsvector('simple', coalesce(title,'') || ' ' || coalesce(body_ro,'') || ' ' ||
+                   coalesce(body_ru,'')) @@ plainto_tsquery('simple', %s))""", [self.q])
+        return w
+
+    def uses_details(self) -> bool:
+        return any(det for _, _, det in self.where())
+
+
+def _join(parts) -> tuple[str, list]:
+    return " AND ".join(p[0] for p in parts) or "true", [x for p in parts for x in p[1]]
+
+
+def search(conn, f: Filters) -> dict:
+    parts = f.where()
+    sql, params = _join(parts)
+    total = conn.execute(f"SELECT count(*) AS n FROM dash_group WHERE {sql}", params).fetchone()["n"]
+    order = SORTS[f.sort][1]
+    rows = conn.execute(
+        f"SELECT * FROM dash_group WHERE {sql} ORDER BY {order} LIMIT %s OFFSET %s",
+        params + [config.PAGE_SIZE, (f.page - 1) * config.PAGE_SIZE]).fetchall()
+    hidden = 0
+    if f.uses_details():
+        # Same filters minus the detail-only ones, restricted to ads still waiting for details.
+        base, bparams = _join([p for p in parts if not p[2]])
+        hidden = conn.execute(f"SELECT count(*) AS n FROM dash_group WHERE {base} AND NOT has_details",
+                              bparams).fetchone()["n"]
+    covers = covers_for(conn, [r["id"] for r in rows])
+    for r in rows:
+        r["cover"] = covers.get(r["id"])
+    return {"total": total, "rows": rows, "hidden_no_details": hidden}
+
+
+def covers_for(conn, listing_ids: list[int]) -> dict[int, str]:
+    if not listing_ids:
+        return {}
+    rows = conn.execute(
+        """SELECT DISTINCT ON (lp.listing_id) lp.listing_id, ph.storage_key
+           FROM listing_photo lp JOIN photo ph ON ph.id = lp.photo_id
+           WHERE lp.listing_id = ANY(%s) AND ph.storage_key IS NOT NULL
+           ORDER BY lp.listing_id, lp.position""", (listing_ids,)).fetchall()
+    return {r["listing_id"]: r["storage_key"] for r in rows}
+
+
+def options(conn, cat: int) -> dict:
+    """Distinct values (with counts of on-market groups) for the checkbox filters of one category."""
+    out = {}
+    for col in ("region", "locality", "sector", "housing_type", "condition", "author_type"):
+        out[col] = conn.execute(
+            f"""SELECT {col} AS v, count(*) AS n FROM dash_group
+                WHERE subcategory_id = %s AND n_active > 0 AND in_scope AND {col} IS NOT NULL
+                GROUP BY {col} ORDER BY count(*) DESC, {col}""", (cat,)).fetchall()
+    out["statuses"] = [r["s"] for r in conn.execute(
+        "SELECT DISTINCT status AS s FROM user_mark WHERE status IS NOT NULL ORDER BY 1").fetchall()]
+    return out
+
+
+def coverage(conn) -> dict:
+    return conn.execute(
+        """SELECT count(*) AS ads, count(*) FILTER (WHERE detail_fetched_at IS NOT NULL) AS detailed,
+                  count(*) FILTER (WHERE images_done) AS with_photos,
+                  count(DISTINCT property_id) AS properties, min(first_seen_at) AS since,
+                  max(last_seen_at) AS last_sweep
+           FROM listing WHERE removed_at IS NULL AND in_scope IS NOT FALSE""").fetchone()
+
+
+# ---------- property page ----------
+
+def group_ads(conn, gkey: int) -> list[dict]:
+    return conn.execute("SELECT * FROM dash_listing WHERE gkey = %s "
+                        "ORDER BY is_active DESC, last_seen_at DESC, id DESC", (gkey,)).fetchall()
+
+
+def group_summary(conn, gkey: int) -> dict | None:
+    return conn.execute("SELECT * FROM dash_group WHERE gkey = %s", (gkey,)).fetchone()
+
+
+def group_detail_extra(conn, listing_id: int) -> dict:
+    return conn.execute(
+        "SELECT body_ro, body_ru, house_no, features->'_price_history_999' AS history_999 "
+        "FROM listing WHERE id = %s", (listing_id,)).fetchone()
+
+
+def observations(conn, ids: list[int]) -> list[dict]:
+    return conn.execute(
+        """SELECT listing_id, observed_at, price, currency, price_eur, source FROM price_observation
+           WHERE listing_id = ANY(%s) ORDER BY observed_at, listing_id""", (ids,)).fetchall()
+
+
+def photos(conn, ids: list[int]) -> list[str]:
+    rows = conn.execute(
+        """SELECT ph.storage_key, min(array_position(%s::bigint[], lp.listing_id)) AS ad_rank,
+                  min(lp.position) AS pos
+           FROM listing_photo lp JOIN photo ph ON ph.id = lp.photo_id
+           WHERE lp.listing_id = ANY(%s) AND ph.storage_key IS NOT NULL
+           GROUP BY ph.storage_key ORDER BY 2, 3 LIMIT %s""",
+        (ids, ids, config.MAX_PHOTOS_PER_PROPERTY)).fetchall()
+    return [r["storage_key"] for r in rows]
+
+
+def overrides(conn, ids: list[int]) -> list[dict]:
+    return conn.execute(
+        "SELECT listing_a, listing_b, same, created_at FROM match_override "
+        "WHERE listing_a = ANY(%s) OR listing_b = ANY(%s) ORDER BY created_at DESC", (ids, ids)).fetchall()
+
+
+def link_evidence(conn, ids: list[int]) -> dict[int, dict]:
+    rows = conn.execute("SELECT listing_id, score, evidence FROM property_link WHERE listing_id = ANY(%s)",
+                        (ids,)).fetchall()
+    return {r["listing_id"]: r for r in rows}
+
+
+# ---------- writes: user_mark and match_override only ----------
+
+def save_mark(conn, gkey: int, favorite: bool, status: str | None, note: str | None) -> None:
+    status = (status or "").strip()[: config.STATUS_MAX_LEN] or None
+    note = (note or "").strip()[: config.NOTE_MAX_LEN] or None
+    if gkey > 0:
+        conn.execute(
+            """INSERT INTO user_mark (property_id, favorite, status, note) VALUES (%s,%s,%s,%s)
+               ON CONFLICT (property_id) WHERE property_id IS NOT NULL
+               DO UPDATE SET favorite=EXCLUDED.favorite, status=EXCLUDED.status, note=EXCLUDED.note,
+                             updated_at=now()""", (gkey, favorite, status, note))
+    else:
+        conn.execute(
+            """INSERT INTO user_mark (listing_id, favorite, status, note) VALUES (%s,%s,%s,%s)
+               ON CONFLICT (listing_id) WHERE listing_id IS NOT NULL
+               DO UPDATE SET favorite=EXCLUDED.favorite, status=EXCLUDED.status, note=EXCLUDED.note,
+                             updated_at=now()""", (-gkey, favorite, status, note))
+    conn.commit()
+
+
+def _pair(a: int, b: int) -> tuple[int, int]:
+    return (a, b) if a < b else (b, a)
+
+
+def set_override(conn, a: int, b: int, same: bool) -> None:
+    if a == b:
+        raise ValueError("same ad")
+    x, y = _pair(a, b)
+    conn.execute("""INSERT INTO match_override (listing_a, listing_b, same) VALUES (%s,%s,%s)
+                    ON CONFLICT (listing_a, listing_b) DO UPDATE SET same=EXCLUDED.same, created_at=now()""",
+                 (x, y, same))
+
+
+def split_ad(conn, ad: int, group_ids: list[int]) -> int:
+    """'Not the same property': never merge this ad with any other ad of its current group."""
+    n = 0
+    for other in group_ids:
+        if other != ad:
+            set_override(conn, ad, other, False); n += 1
+    conn.commit()
+    return n
+
+
+def merge_ads(conn, ad: int, other: int) -> None:
+    """'Same property': force this ad and another ad (by id) into one group."""
+    if conn.execute("SELECT 1 FROM listing WHERE id = %s", (other,)).fetchone() is None:
+        raise LookupError(other)
+    set_override(conn, ad, other, True)
+    conn.commit()
+
+
+def delete_override(conn, a: int, b: int) -> None:
+    x, y = _pair(a, b)
+    conn.execute("DELETE FROM match_override WHERE listing_a=%s AND listing_b=%s", (x, y))
+    conn.commit()
+
+
+AD_ID_RE = re.compile(r"(?:999\.md/(?:[a-z]{2}/)?)?(\d{4,12})\b")
+
+
+def parse_ad_ref(text: str) -> int | None:
+    """An ad id or a 999.md ad URL -> id. Anything else -> None."""
+    m = AD_ID_RE.search((text or "").strip())
+    return int(m.group(1)) if m else None
+
+
+# ---------- trends ----------
+
+def trend(conn, cat: int, localities: list[str]) -> dict:
+    """Median ask and median EUR per unit per month, per chosen locality ('' = all localities together)."""
+    agg = """SELECT {key} AS loc, month, count(*) AS n,
+                    percentile_cont(0.5) WITHIN GROUP (ORDER BY price_eur) AS median_eur,
+                    percentile_cont(0.5) WITHIN GROUP (ORDER BY eur_per_unit) AS median_unit
+             FROM dash_group_month WHERE subcategory_id = %s AND offer_type_id = %s {cond}
+             GROUP BY 1, month ORDER BY 1, month"""
+    if localities:
+        rows = conn.execute(agg.format(key="locality", cond="AND locality = ANY(%s)"),
+                            (cat, config.OFFER_SALE, localities)).fetchall()
+    else:
+        rows = conn.execute(agg.format(key="''", cond=""), (cat, config.OFFER_SALE)).fetchall()
+    out: dict[str, list] = {loc: [] for loc in (localities or [""])}
+    for r in rows:
+        out.setdefault(r["loc"], []).append(r)
+    return out
+
+
+def locality_table(conn, cat: int) -> list[dict]:
+    """Current month, per locality: on-market count and medians, plus the same 3 and 12 months ago."""
+    return conn.execute(
+        """WITH m AS (SELECT locality, month, count(*) AS n,
+                             percentile_cont(0.5) WITHIN GROUP (ORDER BY price_eur) AS med,
+                             percentile_cont(0.5) WITHIN GROUP (ORDER BY eur_per_unit) AS med_unit
+                      FROM dash_group_month WHERE subcategory_id = %s AND offer_type_id = %s
+                      GROUP BY locality, month),
+                cur AS (SELECT max(month) AS mo FROM m)
+           SELECT a.locality, a.n, a.med, a.med_unit,
+                  b.med_unit AS med_unit_3m, c.med_unit AS med_unit_12m
+           FROM m a CROSS JOIN cur
+           LEFT JOIN m b ON b.locality IS NOT DISTINCT FROM a.locality AND b.month = (cur.mo - interval '3 months')::date
+           LEFT JOIN m c ON c.locality IS NOT DISTINCT FROM a.locality AND c.month = (cur.mo - interval '12 months')::date
+           WHERE a.month = cur.mo
+           ORDER BY a.n DESC, a.locality""", (cat, config.OFFER_SALE)).fetchall()
