@@ -5,6 +5,7 @@
 <div class="layout">
 <form class="filters" method="get" action="/">
   <input type="hidden" name="cat" value="{{ f.cat }}">
+  <input type="hidden" name="view" value="{{ f.view }}">
   <input type="search" name="q" value="{{ f.q or '' }}" placeholder="Caută în text (ex. autonomă)">
   {% with name='region', items=opts.region, selected=f.region, label='Raion' %}{% include "_checks.html" %}{% endwith %}
   {% with name='locality', items=opts.locality, selected=f.locality, label='Localitate' %}{% include "_checks.html" %}{% endwith %}
@@ -60,15 +61,24 @@
 </form>
 
 <section class="results">
+  <div class="viewtoggle">
+    <a href="{{ qs(view='cards', page=none) }}"{% if f.view == 'cards' %} class="on"{% endif %}>▦ Carduri</a>
+    <a href="{{ qs(view='list', page=none) }}"{% if f.view == 'list' %} class="on"{% endif %}>☰ Listă</a>
+  </div>
   <p class="summary"><b>{{ res.total|num }}</b> {{ 'proprietăți' if res.total != 1 else 'proprietate' }}
     {% if res.hidden_no_details %}
     <span class="warn">+ {{ res.hidden_no_details|num }} ascunse: filtrele de camere/suprafață/etaj/stare/sector nu se pot aplica până nu le descarcă scraperul detaliile.</span>
     {% endif %}
+    {% if res.undecided %}
+    <span class="warn">+ {{ res.undecided|num }} cu raza încă nedecisă (scraperul le verifică distanța la următoarea trecere). <a href="{{ qs(undecided='1', page=none) }}">Arată-le</a></span>
+    {% endif %}
   </p>
   <p class="muted small">Baza: {{ cov.ads|num }} anunțuri active, {{ cov.detailed|num }} cu detalii, {{ cov.with_photos|num }} cu poze; urmărite din {{ cov.since|date }}, ultima trecere {{ cov.last_sweep|date }}. Anunțurile reluate ale aceluiași obiect apar ca o singură proprietate.</p>
+  {% if f.view == 'list' %}{% include "_table.html" %}{% else %}
   <div class="grid">
     {% for r in res.rows %}{% include "_card.html" %}{% else %}<p>Nimic nu corespunde filtrelor.</p>{% endfor %}
   </div>
+  {% endif %}
   {% if pages > 1 %}
   <nav class="pager">
     {% if page > 1 %}<a href="{{ qs(page=page-1) }}">← Înapoi</a>{% endif %}

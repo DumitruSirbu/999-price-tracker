@@ -72,6 +72,7 @@ class Filters:
     q: str | None = None
     sort: str = "new"
     page: int = 1
+    view: str = "cards"          # cards | list
 
     @classmethod
     def parse(cls, qp) -> "Filters":
@@ -100,6 +101,7 @@ class Filters:
             q=(g("q") or "").strip()[: config.QUERY_MAX_LEN] or None,
             sort=g("sort") if g("sort") in SORTS else "new",
             page=_int(g("page"), 1, config.MAX_PAGE) or 1,
+            view="list" if g("view") == "list" else "cards",
         )
         return f
 
@@ -192,10 +194,18 @@ def search(conn, f: Filters) -> dict:
         base, bparams = _join([p for p in parts if not p[2]])
         hidden = conn.execute(f"SELECT count(*) AS n FROM dash_group WHERE {base} AND NOT has_details",
                               bparams).fetchone()["n"]
+    undecided = 0
+    if not f.include_undecided:
+        # How many more would show with "include undecided" (scope not decided yet, e.g. rows stored before
+        # the scraper had a scope check). Shown as a hint so an empty page is never a mystery.
+        u = Filters(**{**f.__dict__, "include_undecided": True})
+        usql, uparams = _join(u.where())
+        undecided = conn.execute(f"SELECT count(*) AS n FROM dash_group WHERE {usql} AND in_scope IS NULL",
+                                 uparams).fetchone()["n"]
     covers = covers_for(conn, [r["id"] for r in rows])
     for r in rows:
         r["cover"] = covers.get(r["id"])
-    return {"total": total, "rows": rows, "hidden_no_details": hidden}
+    return {"total": total, "rows": rows, "hidden_no_details": hidden, "undecided": undecided}
 
 
 def covers_for(conn, listing_ids: list[int]) -> dict[int, str]:
@@ -291,6 +301,14 @@ def save_mark(conn, ad_ids: list[int], favorite: bool, status: str | None, note:
                DO UPDATE SET favorite=EXCLUDED.favorite, status=EXCLUDED.status, note=EXCLUDED.note,
                              updated_at=now()""", (ad, favorite, status, note))
     conn.commit()
+
+
+def quick_mark(conn, gkey: int, ad_ids: list[int], favorite: bool | None = None, status: str | None = None) -> None:
+    """Change one field from the list view, keeping the others as they are."""
+    cur = conn.execute("SELECT favorite, mark_status, mark_note FROM dash_group WHERE gkey = %s", (gkey,)).fetchone()
+    fav = cur["favorite"] if favorite is None else favorite
+    st = cur["mark_status"] if status is None else status
+    save_mark(conn, ad_ids, fav, st, cur["mark_note"])
 
 
 def _pair(a: int, b: int) -> tuple[int, int]:

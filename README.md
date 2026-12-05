@@ -108,7 +108,8 @@ On a Mac, runs only happen while Docker Desktop is running and the Mac is awake.
 echo "DASHBOARD_PASSWORD=$(openssl rand -hex 16)" >> .env
 docker compose up -d --build dashboard        # then open http://localhost:8999, log in as dima
 ```
-* **Listings**: one card per property (reposts collapsed). Filters: raion, locality, sector, price, €/m² (€/ar for
+* **Listings**: one card per property (reposts collapsed), or a compact **list view** (☰ Listă) where you can
+  star a property and set its status without leaving the list. Filters: raion, locality, sector, price, €/m² (€/ar for
   land), rooms, area, land area, floor (not first/last), housing type, condition, private/agency, distance from
   the centre, price drop %, new in the last N days, favourites/status, full-text search. Sorts include
   biggest drop and cheapest €/m².

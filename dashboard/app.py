@@ -115,7 +115,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return connect(s.database_url)
 
     def qs(request: Request, **change) -> str:
-        items = [(k, v) for k, v in request.query_params.multi_items() if k not in change]
+        items = [(k, v) for k, v in request.query_params.multi_items() if k not in change and v != ""]
         items += [(k, v) for k, v in change.items() if v is not None]
         return "?" + urlencode(items)
 
@@ -130,7 +130,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return tpl.TemplateResponse(request, "listings.html", {
             "f": f, "res": res, "opts": opts, "cov": cov, "sorts": queries.SORTS,
             "room_choices": queries.ROOM_CHOICES, "page": f.page, "pages": min(pages, config.MAX_PAGE),
-            "qs": lambda **c: qs(request, **c), "now": datetime.now(timezone.utc)})
+            "qs": lambda **c: qs(request, **c), "now": datetime.now(timezone.utc),
+            "here": request.url.path + (f"?{request.url.query}" if request.url.query else ""),
+            "statuses": config.STATUS_SUGGESTIONS})
 
     def _group_url(gkey: int) -> str:
         return f"/p/{gkey}" if gkey > 0 else f"/a/{-gkey}"
@@ -191,6 +193,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ids = _group_ids(conn, gkey)
             queries.save_mark(conn, ids, favorite == "1", status, note)
         return _back(gkey, "Salvat.")
+
+    @app.post("/g/{gkey}/quick")
+    def quick(gkey: int, favorite: str = Form(""), status: str | None = Form(None), back: str = Form("/")):
+        with db() as conn:
+            ids = _group_ids(conn, gkey)
+            queries.quick_mark(conn, gkey, ids,
+                               favorite={"1": True, "0": False}.get(favorite), status=status)
+        return RedirectResponse(_safe_next(back) + f"#g{gkey}", status_code=303)
 
     @app.post("/g/{gkey}/split/{ad_id}")
     def split(gkey: int, ad_id: int):

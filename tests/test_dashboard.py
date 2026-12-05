@@ -215,6 +215,37 @@ def test_login_form_sessions(conn):
     assert c.post("/logout", follow_redirects=False).status_code == 303
 
 
+@needs_db
+def test_undecided_hint_counts_hidden_ads(conn):
+    from tracker import db as tdb
+    with tdb.connect(URL) as owner:          # rows stored before the scraper had a scope check
+        owner.execute("UPDATE listing SET in_scope = NULL WHERE id IN (102, 103)"); owner.commit()
+    res = queries.search(conn, Filters.parse(QueryParams("")))
+    assert res["undecided"] == 2 and res["total"] == 1          # 2 groups hidden, the page says so
+    assert queries.search(conn, Filters.parse(QueryParams("undecided=1")))["undecided"] == 0
+
+
+@needs_db
+def test_list_view_quick_marks_keep_other_fields(conn):
+    from fastapi.testclient import TestClient
+    from dashboard.app import create_app
+    from dashboard.config import Settings
+    queries.save_mark(conn, [101, 102], False, "sunat", "sună vineri")
+    c = TestClient(create_app(Settings(database_url=URL, password="pw", user="u")))
+    c.auth = ("u", "pw")
+    page = c.get("/?view=list&rooms=2")
+    assert page.status_code == 200 and '<table class="list">' in page.text and 'id="g1"' in page.text
+    r = c.post("/g/1/quick", data={"favorite": "1", "back": "/?view=list"}, follow_redirects=False)
+    assert r.headers["location"] == "/?view=list#g1"
+    g = queries.group_summary(conn, 1)
+    assert g["favorite"] and g["mark_status"] == "sunat" and g["mark_note"] == "sună vineri"
+    c.post("/g/1/quick", data={"status": "respins", "back": "/"})
+    g = queries.group_summary(conn, 1)
+    assert g["favorite"] and g["mark_status"] == "respins" and g["mark_note"] == "sună vineri"
+    r = c.post("/g/1/quick", data={"favorite": "0", "back": "//evil.example"}, follow_redirects=False)
+    assert r.headers["location"] == "/#g1" and not queries.group_summary(conn, 1)["favorite"]
+
+
 def test_plain_text_errors_declare_utf8():
     from fastapi.testclient import TestClient
     from dashboard.app import create_app
