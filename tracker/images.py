@@ -46,7 +46,9 @@ class Storage:
         if self.kind == "s3":
             import boto3
             self.bucket = s.s3_bucket
-            self.s3 = boto3.client("s3", endpoint_url=s.s3_endpoint_url,
+            if not (s.s3_endpoint_url and s.s3_bucket and s.s3_key_id and s.s3_secret):
+                raise RuntimeError("IMAGE_STORAGE=s3 needs S3_ENDPOINT_URL, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY")
+            self.s3 = boto3.client("s3", endpoint_url=s.s3_endpoint_url, region_name="auto",  # R2 wants "auto"
                                    aws_access_key_id=s.s3_key_id, aws_secret_access_key=s.s3_secret)
         else:
             self.root = Path(s.image_local_dir)
@@ -59,6 +61,45 @@ class Storage:
             p = self.root / key
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_bytes(data)
+
+
+    def get(self, key: str) -> bytes:
+        if self.kind == "s3":
+            return self.s3.get_object(Bucket=self.bucket, Key=key)["Body"].read()
+        return (self.root / key).read_bytes()
+
+    def delete(self, key: str) -> None:
+        """Only used by storage-check for its own probe object."""
+        if self.kind == "s3":
+            self.s3.delete_object(Bucket=self.bucket, Key=key)
+        else:
+            (self.root / key).unlink(missing_ok=True)
+
+
+def storage_check(settings: Settings) -> str:
+    """Write, read back and delete one tiny object. No 999.md traffic."""
+    st = Storage(settings)
+    key, data = "_healthcheck/probe.txt", b"ok"
+    st.put(key, data)
+    assert st.get(key) == data, "read-back mismatch"
+    st.delete(key)
+    return f"{st.kind} storage OK" + (f" (bucket {st.bucket})" if st.kind == "s3" else f" ({st.root})")
+
+
+def upload_local_to_s3(conn, settings: Settings) -> dict:
+    """One-off: copy photos already saved in the local dir to S3/R2. Local files are left in place."""
+    if settings.image_storage != "s3":
+        raise RuntimeError("set IMAGE_STORAGE=s3 first")
+    st = Storage(settings)
+    root = Path(settings.image_local_dir)
+    done = missing = 0
+    for r in conn.execute("SELECT DISTINCT storage_key FROM photo WHERE storage_key IS NOT NULL"):
+        p = root / r["storage_key"]
+        if p.exists():
+            st.put(r["storage_key"], p.read_bytes()); done += 1
+        else:
+            missing += 1
+    return {"uploaded": done, "missing_locally": missing}
 
 
 def fetch_images(conn, client: Client, settings: Settings, limit_listings: int) -> dict:

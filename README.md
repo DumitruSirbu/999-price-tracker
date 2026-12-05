@@ -49,11 +49,27 @@ Schedule `tracker daily` once a day (launchd/cron), at a random-ish time.
 
 The first backfill (~32k ads, ~250k photos) takes about 3–4 weeks at these rates. That is intended.
 
-## Image storage
+## Image storage (Cloudflare R2)
 
-`IMAGE_STORAGE=local` writes to `./data/images`. For the long term use Cloudflare R2 (free 10 GB, then
-$0.015/GB-month, no egress fees): set `IMAGE_STORAGE=s3` and the `S3_*` vars. Expected size: ~60–80 KB per
-stored photo → ~15–20 GB for the backfill, a few GB/month after.
+Default is `IMAGE_STORAGE=local` (`./data/images`). To use R2 (free up to 10 GB, then $0.015/GB-month, no egress fees):
+
+1. Cloudflare dashboard → R2 Object Storage → **Create bucket**, e.g. `tracker-999-photos`. Keep it private.
+2. R2 → **Manage API tokens** → **Create Account API token**: permission **Object Read & Write**,
+   **Apply to specific buckets only** → that bucket. Copy the Access Key ID, Secret Access Key and the
+   S3 endpoint `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`.
+3. In `.env` (never commit it):
+   ```
+   IMAGE_STORAGE=s3
+   S3_ENDPOINT_URL=https://<ACCOUNT_ID>.r2.cloudflarestorage.com
+   S3_BUCKET=tracker-999-photos
+   S3_ACCESS_KEY_ID=...
+   S3_SECRET_ACCESS_KEY=...
+   ```
+4. `docker compose up -d scraper` (recreates the container with the new env; **not during a run**: it
+   would end today's run), then `docker compose run --rm scraper tracker storage-check`.
+5. Optional, once: `docker compose run --rm scraper tracker upload-local` copies already-downloaded photos.
+
+Expected size: ~60–80 KB per stored photo, ~15–20 GB after the backfill, a few GB/month after.
 
 ## Tables and views
 
