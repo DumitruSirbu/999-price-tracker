@@ -23,6 +23,7 @@ ROOM_CHOICES = ("1", "2", "3", "4+")
 NUM_MAX = 1e12            # largest number accepted in a filter box (EUR, m2, km...)
 CAT_ID_MAX = 10**6        # 999 subcategory ids are 4 digits; this only rejects junk
 NEW_DAYS_MAX = 3650       # "new in the last N days": 10 years covers any history we will have
+LOC_SEP = "::"            # separates raion and locality in a locality checkbox value
 VALUE_MAX_LEN = 200       # characters in one checkbox value (locality names are < 50)
 
 
@@ -116,12 +117,23 @@ class Filters:
             add("n_active > 0")
         # Scraper decision 0003: in_scope true = within the radius, false = outside, NULL = not decided yet.
         add("in_scope IS NOT FALSE" if self.include_undecided else "in_scope")
-        if self.region:
-            add("region = ANY(%s)", [self.region])
-        if self.locality:
-            add("locality = ANY(%s)", [self.locality])
-        if self.sector:
-            add("sector = ANY(%s)", [self.sector], True)
+        # Location tree (like 999's): any checked raion, locality or sector matches (OR). A locality is sent as
+        # "raion::locality" because village names repeat across raions; a bare name matches it in any raion.
+        if self.region or self.locality or self.sector:
+            parts, params = [], []
+            if self.region:
+                parts.append("region = ANY(%s)"); params.append(self.region)
+            pairs = [v.split(LOC_SEP, 1) for v in self.locality if LOC_SEP in v]
+            bare = [v for v in self.locality if LOC_SEP not in v]
+            if pairs:
+                parts.append("(region || %s || locality) = ANY(%s)")
+                params += [LOC_SEP, [f"{r}{LOC_SEP}{l}" for r, l in pairs]]
+            if bare:
+                parts.append("locality = ANY(%s)"); params.append(bare)
+            if self.sector:
+                parts.append("sector = ANY(%s)"); params.append(self.sector)
+            only_sectors = not (self.region or self.locality)   # sector is known only after details
+            add("(" + " OR ".join(parts) + ")", params, only_sectors)
         if self.price_min is not None:
             add("price_eur >= %s", [self.price_min])
         if self.price_max is not None:
@@ -227,10 +239,39 @@ def busiest_category(conn) -> int:
     return row["subcategory_id"] if row and row["subcategory_id"] in config.SUBCATEGORIES else 1404
 
 
+def location_tree(conn, cat: int) -> list[dict]:
+    """[{region, n, localities: [{locality, n, sectors: [{sector, n}]}]}] for on-market groups of a category.
+    Raions by size; inside a raion its namesake town first (Chișinău, Ialoveni...), then alphabetical."""
+    rows = conn.execute(
+        """SELECT region, locality, sector, count(*) AS n, GROUPING(locality, sector) AS lvl FROM dash_group
+           WHERE subcategory_id = %s AND n_active > 0 AND in_scope IS NOT FALSE AND region IS NOT NULL
+           GROUP BY GROUPING SETS ((region), (region, locality), (region, locality, sector))""", (cat,)).fetchall()
+    # lvl 3 = raion total, 1 = raion+locality, 0 = raion+locality+sector (GROUPING bit set = rolled up)
+    regions = {r["region"]: {"region": r["region"], "n": r["n"], "localities": {}} for r in rows if r["lvl"] == 3}
+    for r in sorted(rows, key=lambda r: -r["lvl"]):
+        if r["lvl"] == 3 or r["locality"] is None:
+            continue
+        locs = regions[r["region"]]["localities"]
+        if r["lvl"] == 1:
+            locs[r["locality"]] = {"locality": r["locality"], "n": r["n"], "sectors": []}
+        elif r["sector"] is not None:
+            locs[r["locality"]]["sectors"].append({"sector": r["sector"], "n": r["n"]})
+    out = []
+    for reg in sorted(regions.values(), key=lambda x: -x["n"]):
+        stem = reg["region"].split(" ")[0].lower()
+        locs = sorted(reg["localities"].values(),
+                      key=lambda l: (not l["locality"].lower().startswith(stem), l["locality"].lower()))
+        for l in locs:
+            l["sectors"].sort(key=lambda x: x["sector"].lower())
+        out.append({"region": reg["region"], "n": reg["n"], "localities": locs})
+    return out
+
+
 def options(conn, cat: int) -> dict:
     """Distinct values (with counts of on-market groups) for the checkbox filters of one category."""
     out = {}
-    for col in ("region", "locality", "sector", "housing_type", "condition", "author_type"):
+    out["tree"] = location_tree(conn, cat)
+    for col in ("housing_type", "condition", "author_type"):
         out[col] = conn.execute(
             f"""SELECT {col} AS v, count(*) AS n FROM dash_group
                 WHERE subcategory_id = %s AND n_active > 0 AND in_scope IS NOT FALSE AND {col} IS NOT NULL

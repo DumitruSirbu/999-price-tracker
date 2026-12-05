@@ -73,3 +73,13 @@ table.list form { margin:0; }
 button.star { background:none; border:0; color:#b0b0b0; font-size:18px; padding:0 4px; line-height:1; }
 button.star.on { color:#f2a600; }
 table.list tr { scroll-margin-top: 100px; }
+.loctree .locsearch { margin:6px 0; }
+.loctree .scroll.tall { max-height:340px; }
+.loctree .row { display:flex; align-items:center; gap:6px; padding:2px 0; }
+.loctree .row label { flex:1; display:flex; gap:6px; align-items:center; }
+.loctree .row .muted { font-size:11px; }
+.loctree .tog { background:none; border:0; color:var(--muted); padding:0 4px; cursor:pointer; transition:transform .1s; }
+.loctree .node > .kids { display:none; padding-left:18px; }
+.loctree .node.open > .kids, .loctree .node.searching > .kids { display:block; }
+.loctree .node.open > .row .tog { transform:rotate(180deg); }
+.loctree .lvl0 > .row { font-weight:600; }

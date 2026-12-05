@@ -43,6 +43,15 @@ def test_sort_and_columns_never_come_from_input():
     assert "drop table" not in sql and "a'b" not in sql
 
 
+def test_location_filter_is_an_or_across_tree_levels():
+    w = Filters.parse(QueryParams("region=Ialoveni&locality=Chișinău mun.::Durlești&sector=Botanica")).where()
+    loc = next(p for p in w if "region = ANY" in p[0])
+    assert " OR " in loc[0] and loc[2] is False            # raion/locality known from the sweep
+    assert ["Chișinău mun.::Durlești"] in loc[1]
+    only_sector = next(p for p in Filters.parse(QueryParams("sector=Botanica")).where() if "sector" in p[0])
+    assert only_sector[2] is True                          # sector alone needs details
+
+
 def test_parse_ad_ref():
     assert queries.parse_ad_ref("https://999.md/ro/98765432") == 98765432
     assert queries.parse_ad_ref("98765432") == 98765432
@@ -100,6 +109,27 @@ def test_reposts_collapse_into_one_group_with_drop(conn):
     assert abs(by[1]["drop_frac"] - 0.10) < 1e-9
     assert queries.search(conn, Filters.parse(QueryParams("drop_min=10")))["total"] == 1
     assert queries.search(conn, Filters.parse(QueryParams("")))["total"] == 3   # undecided shown, false stays out
+
+
+@needs_db
+def test_location_tree_and_filter(conn):
+    from tracker import db as tdb
+    with tdb.connect(URL) as owner:
+        owner.execute("UPDATE listing SET locality='Durlești', sector=NULL WHERE id = 103")
+        owner.execute("UPDATE listing SET sector='Botanica' WHERE id IN (101, 102)")
+        _listing(owner, 107, 40000, locality="Durlești"); owner.execute(
+            "UPDATE listing SET region='Ialoveni' WHERE id = 107")   # same village name, other raion
+        owner.commit()
+    tree = queries.location_tree(conn, 1404)
+    assert [r["region"] for r in tree] == ["Chișinău mun.", "Ialoveni"]
+    locs = tree[0]["localities"]
+    assert [l["locality"] for l in locs] == ["Chișinău", "Durlești"]          # namesake town first
+    assert locs[0]["sectors"] == [{"sector": "Botanica", "n": 1}] and tree[0]["n"] == 3
+    q = lambda s: {r["gkey"] for r in queries.search(conn, Filters.parse(QueryParams(s)))["rows"]}
+    assert q("locality=Chișinău mun.::Durlești") == {2}                       # not Durlești in Ialoveni
+    assert q("locality=Durlești") == {2, -107}                                # bare name: any raion
+    assert q("region=Ialoveni&sector=Botanica") == {1, -107}                  # OR across levels
+    assert q("region=Chișinău mun.") == {1, 2, -104}
 
 
 @needs_db

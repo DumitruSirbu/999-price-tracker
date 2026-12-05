@@ -7,9 +7,7 @@
   <input type="hidden" name="cat" value="{{ f.cat }}">
   <input type="hidden" name="view" value="{{ f.view }}">
   <input type="search" name="q" value="{{ f.q or '' }}" placeholder="Caută în text (ex. autonomă)">
-  {% with name='region', items=opts.region, selected=f.region, label='Raion' %}{% include "_checks.html" %}{% endwith %}
-  {% with name='locality', items=opts.locality, selected=f.locality, label='Localitate' %}{% include "_checks.html" %}{% endwith %}
-  {% with name='sector', items=opts.sector, selected=f.sector, label='Sector (Chișinău)' %}{% include "_checks.html" %}{% endwith %}
+  {% include "_loctree.html" %}
 
   <fieldset><legend>Preț, €</legend>
     <input name="price_min" inputmode="numeric" value="{{ f.price_min|int if f.price_min is not none else '' }}" placeholder="de la">
