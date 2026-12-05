@@ -3,7 +3,7 @@
 Archives 999.md real-estate ads (apartments 1404, houses 1406, land 1407) within ~30 km of Chișinău centre,
 so price history survives after 999 hides or deletes ads. Groups reposts of the same flat/plot into one
 **property** so you can follow its price across reposts. Postgres is the single source of truth; a dashboard
-(later) reads the views at the bottom of `db/schema.sql`.
+(later) reads the views at the bottom of `tracker/schema.sql`.
 
 ## How it works
 

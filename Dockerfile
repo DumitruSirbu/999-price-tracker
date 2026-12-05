@@ -10,7 +10,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certifi
  && apt-get purge -y curl && rm -rf /var/lib/apt/lists/*
 COPY pyproject.toml README.md ./
 COPY tracker ./tracker
-COPY db ./db
 RUN pip install --no-cache-dir .
 COPY scripts ./scripts
 ENV TZ=Europe/Chisinau PYTHONUNBUFFERED=1 TRACKER_IN_DOCKER=1

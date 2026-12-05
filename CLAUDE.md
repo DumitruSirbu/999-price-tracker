@@ -21,7 +21,7 @@ Hard rules:
   anti-bot evasion. If 999 starts blocking, slow down or stop and tell Dima.
 - Never store raw phone numbers. Only salted hashes.
 - The dashboard may write only to user_mark and match_override; the scraper never writes those.
-- Schema changes must be additive and idempotent (db/schema.sql is re-run by `tracker init`).
+- Schema changes must be additive and idempotent (tracker/schema.sql is re-run by `tracker init`).
 
 API facts (verified 2026-12-05, POST https://999.md/graphql, header `lang: ro`):
 - searchAds(input: Ads_SearchInput) accepts pagination.limit 200. Region filter: filterId 32 / featureId 7.

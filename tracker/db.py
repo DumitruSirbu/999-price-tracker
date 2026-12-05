@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-from pathlib import Path
+from importlib.resources import files
 
 import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-SCHEMA = Path(__file__).resolve().parent.parent / "db" / "schema.sql"
+SCHEMA = files("tracker") / "schema.sql"  # shipped inside the package, so it works when pip-installed
 
 
 @contextmanager

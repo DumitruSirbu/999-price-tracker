@@ -49,3 +49,9 @@ def test_expired_ad_with_public_state_is_marked_expired():
     # shape seen live for an ad that expired in 2017
     assert removed_state({"state": "AD_STATE_PUBLIC", "isExpired": True, "owner": None}) == "EXPIRED"
     assert removed_state(None) == "GONE"
+
+
+def test_schema_ships_with_package():
+    # Regression: the Docker image pip-installs the package; schema.sql must be found there.
+    from tracker.db import SCHEMA
+    assert "CREATE TABLE IF NOT EXISTS listing" in SCHEMA.read_text()
