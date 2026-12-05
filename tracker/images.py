@@ -107,7 +107,7 @@ def fetch_images(conn, client: Client, settings: Settings, limit_listings: int) 
     rows = conn.execute(
         """SELECT id, features->'14'->'value' AS names FROM listing
            WHERE NOT images_done AND detail_fetched_at IS NOT NULL AND removed_at IS NULL
-             AND in_scope
+             AND in_scope IS NOT FALSE   -- undecided ads get photos too, so reposts can be matched
            ORDER BY first_seen_at DESC LIMIT %s""", (limit_listings,)).fetchall()
     stats = {"listings": 0, "downloaded": 0, "reused": 0, "missing": 0}
     for r in rows:

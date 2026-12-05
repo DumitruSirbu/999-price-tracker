@@ -132,3 +132,23 @@ def test_never_merge_override_splits_existing_property():
         assert q1 != q2 and p1 in (q1, q2) and st["split"] == 1
         # the scraper never touches dashboard-owned rows
         assert conn.execute("SELECT property_id FROM user_mark").fetchone()["property_id"] == p1
+
+
+def test_pin_wins_over_village_and_backfill(monkeypatch):
+    from tracker.sweep import backfill_scope
+    with db.connect(URL) as conn:
+        conn.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;"); conn.commit()
+        db.init_schema(conn)
+        f = Fake()
+        sweep(conn, f); fetch_details(conn, f, "salt", 100)   # pins ~4 km -> in scope
+        # Village says far away, but the pin said inside: must stay in scope.
+        far = copy.deepcopy(SEARCH_AD); far["id"] = "1"; far["city"]["value"]["translated"] = "Bulboaca"
+        from tracker.sweep import upsert_seen
+        from datetime import datetime, timezone
+        from tracker.normalize import normalize_search_ad
+        assert upsert_seen(conn, 1404, normalize_search_ad(far), datetime.now(timezone.utc)) != "outside"
+        assert conn.execute("SELECT in_scope FROM listing WHERE id=1").fetchone()["in_scope"] is True
+        # Rows from before scope existed get backfilled from their pin.
+        conn.execute("UPDATE listing SET in_scope=NULL"); conn.commit()
+        assert backfill_scope(conn) == 3
+        assert conn.execute("SELECT count(*) AS n FROM listing WHERE in_scope").fetchone()["n"] == 3

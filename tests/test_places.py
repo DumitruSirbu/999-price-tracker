@@ -21,3 +21,10 @@ def test_ambiguous_name_without_raion_is_unknown():
 
 def test_unknown_name():
     assert locality_km("Atlantis", "Ialoveni") is None
+
+
+def test_empty_raion_row_does_not_match_every_raion():
+    # Hruşeva (11.9 km) has no admin1 in GeoNames; it must not count as "same raion" for any region.
+    from tracker.places import _index, norm
+    assert any(r == "" for r, _ in _index()[norm("Hruşeva")])
+    assert locality_km("Hruşeva", "Orhei") == 11.9   # single candidate: used as-is, not via raion match
