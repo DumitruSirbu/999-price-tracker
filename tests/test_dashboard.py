@@ -120,10 +120,10 @@ def test_role_cannot_write_scraper_tables(conn):
 
 @needs_db
 def test_marks_and_overrides(conn):
-    queries.save_mark(conn, 1, True, "de văzut", "sună vineri")
-    queries.save_mark(conn, -104, True, None, None)
-    queries.save_mark(conn, 1, True, "sunat", "")          # upsert, not a second row
-    assert conn.execute("SELECT count(*) AS n FROM user_mark").fetchone()["n"] == 2
+    queries.save_mark(conn, [101, 102], True, "de văzut", "sună vineri")
+    queries.save_mark(conn, [104], True, None, None)
+    queries.save_mark(conn, [101, 102], True, "sunat", "")          # upsert, not new rows
+    assert conn.execute("SELECT count(*) AS n FROM user_mark").fetchone()["n"] == 3
     favs = queries.search(conn, Filters.parse(QueryParams("fav=1")))["rows"]
     assert {r["gkey"] for r in favs} == {1, -104}
     assert next(r for r in favs if r["gkey"] == 1)["mark_status"] == "sunat"
@@ -131,8 +131,30 @@ def test_marks_and_overrides(conn):
     queries.merge_ads(conn, 103, 102)
     with pytest.raises(LookupError):
         queries.merge_ads(conn, 103, 999999)
+    with pytest.raises(queries.NotGroupable):      # no details yet: dedup would ignore the override
+        queries.merge_ads(conn, 103, 104)
     rows = conn.execute("SELECT listing_a, listing_b, same FROM match_override ORDER BY 1, 2").fetchall()
     assert [(r["listing_a"], r["listing_b"], r["same"]) for r in rows] == [(101, 102, False), (102, 103, True)]
+
+
+@needs_db
+def test_mark_survives_dedup_renumbering(conn):
+    """Dedup may move ads to another property id; the mark must stay visible on the new group."""
+    queries.save_mark(conn, [103], True, "de văzut", "")
+    from tracker import db as tdb
+    with tdb.connect(URL) as owner:          # simulate run_dedup merging property 2 into property 1
+        owner.execute("UPDATE listing SET property_id = 1 WHERE id = 103"); owner.commit()
+    g = queries.group_summary(conn, 1)
+    assert g["favorite"] and g["mark_status"] == "de văzut"
+
+
+@needs_db
+def test_out_of_scope_ads_do_not_keep_a_group_active(conn):
+    from tracker import db as tdb
+    with tdb.connect(URL) as owner:          # 101 is removed; pretend 102 left the radius (never refreshed again)
+        owner.execute("UPDATE listing SET in_scope = false WHERE id = 102"); owner.commit()
+    assert queries.group_summary(conn, 1)["n_active"] == 0
+    assert 1 not in {r["gkey"] for r in queries.search(conn, Filters.parse(QueryParams("")))["rows"]}
 
 
 @needs_db

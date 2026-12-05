@@ -19,6 +19,13 @@ SORTS = {
 ROOM_CHOICES = ("1", "2", "3", "4+")
 
 
+# Input bounds: anything outside is treated as "no filter", never clamped to a guess.
+NUM_MAX = 1e12            # largest number accepted in a filter box (EUR, m2, km...)
+CAT_ID_MAX = 10**6        # 999 subcategory ids are 4 digits; this only rejects junk
+NEW_DAYS_MAX = 3650       # "new in the last N days": 10 years covers any history we will have
+VALUE_MAX_LEN = 200       # characters in one checkbox value (locality names are < 50)
+
+
 def _num(v: str | None) -> float | None:
     if v is None or not v.strip():
         return None
@@ -26,7 +33,7 @@ def _num(v: str | None) -> float | None:
         x = float(v.replace(",", ".").replace(" ", ""))
     except ValueError:
         return None
-    return x if x >= 0 and x < 1e12 else None
+    return x if 0 <= x < NUM_MAX else None
 
 
 def _int(v: str | None, lo: int, hi: int) -> int | None:
@@ -70,8 +77,8 @@ class Filters:
     def parse(cls, qp) -> "Filters":
         """qp: a multi-dict (starlette QueryParams). Unknown or malformed values are dropped, never guessed."""
         g = qp.get
-        many = lambda k: [v for v in qp.getlist(k) if v and len(v) <= 200]
-        cat = _int(g("cat"), 0, 10**6)
+        many = lambda k: [v for v in qp.getlist(k) if v and len(v) <= VALUE_MAX_LEN]
+        cat = _int(g("cat"), 0, CAT_ID_MAX)
         f = cls(
             cat=cat if cat in config.SUBCATEGORIES else 1404,
             sale_only=g("offer", "sale") != "all",
@@ -87,7 +94,7 @@ class Filters:
             housing=many("housing"), condition=many("condition"), author=many("author"),
             dist_max=_num(g("dist_max")),
             drop_min_pct=_int(g("drop_min"), 1, 100),
-            new_days=_int(g("new_days"), 1, 3650),
+            new_days=_int(g("new_days"), 1, NEW_DAYS_MAX),
             fav=g("fav") == "1",
             status=(g("status") or "").strip()[: config.STATUS_MAX_LEN] or None,
             q=(g("q") or "").strip()[: config.QUERY_MAX_LEN] or None,
@@ -272,21 +279,17 @@ def link_evidence(conn, ids: list[int]) -> dict[int, dict]:
 
 # ---------- writes: user_mark and match_override only ----------
 
-def save_mark(conn, gkey: int, favorite: bool, status: str | None, note: str | None) -> None:
+def save_mark(conn, ad_ids: list[int], favorite: bool, status: str | None, note: str | None) -> None:
+    """Write the mark on every ad of the group (not on the property id): dedup may merge or renumber
+    properties, ads keep their ids forever, so the mark can never be orphaned."""
     status = (status or "").strip()[: config.STATUS_MAX_LEN] or None
     note = (note or "").strip()[: config.NOTE_MAX_LEN] or None
-    if gkey > 0:
-        conn.execute(
-            """INSERT INTO user_mark (property_id, favorite, status, note) VALUES (%s,%s,%s,%s)
-               ON CONFLICT (property_id) WHERE property_id IS NOT NULL
-               DO UPDATE SET favorite=EXCLUDED.favorite, status=EXCLUDED.status, note=EXCLUDED.note,
-                             updated_at=now()""", (gkey, favorite, status, note))
-    else:
+    for ad in ad_ids:
         conn.execute(
             """INSERT INTO user_mark (listing_id, favorite, status, note) VALUES (%s,%s,%s,%s)
                ON CONFLICT (listing_id) WHERE listing_id IS NOT NULL
                DO UPDATE SET favorite=EXCLUDED.favorite, status=EXCLUDED.status, note=EXCLUDED.note,
-                             updated_at=now()""", (-gkey, favorite, status, note))
+                             updated_at=now()""", (ad, favorite, status, note))
     conn.commit()
 
 
@@ -313,10 +316,18 @@ def split_ad(conn, ad: int, group_ids: list[int]) -> int:
     return n
 
 
+class NotGroupable(Exception):
+    """The scraper's dedup only considers ads with details fetched and not out of scope."""
+
+
 def merge_ads(conn, ad: int, other: int) -> None:
     """'Same property': force this ad and another ad (by id) into one group."""
-    if conn.execute("SELECT 1 FROM listing WHERE id = %s", (other,)).fetchone() is None:
+    row = conn.execute("SELECT detail_fetched_at IS NOT NULL AS det, in_scope FROM listing WHERE id = %s",
+                       (other,)).fetchone()
+    if row is None:
         raise LookupError(other)
+    if not row["det"] or row["in_scope"] is False:   # mirrors tracker/dedup.py run_dedup's ad set
+        raise NotGroupable(other)
     set_override(conn, ad, other, True)
     conn.commit()
 

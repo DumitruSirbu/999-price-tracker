@@ -21,7 +21,8 @@ SELECT l.id, l.property_id, COALESCE(l.property_id, -l.id) AS gkey,
        l.price, l.currency, l.price_eur, l.price_mode,
        l.posted_at, l.reseted_at, l.first_seen_at, l.last_seen_at, l.removed_at,
        l.detail_fetched_at IS NOT NULL AS has_details,
-       l.removed_at IS NULL AS is_active,
+       -- out-of-scope ads are no longer refreshed by the scraper, so their removed_at goes stale: not "active"
+       (l.removed_at IS NULL AND l.in_scope IS NOT FALSE) AS is_active,
        -- EUR per m2 (apartments, houses) or per ar = 100 m2 (land, subcategory 1407)
        CASE WHEN l.subcategory_id = 1407 THEN l.price_eur / NULLIF(l.land_area_ar, 0)
             ELSE l.price_eur / NULLIF(l.area_m2, 0) END AS eur_per_unit
@@ -38,22 +39,23 @@ WITH lp AS (    -- per ad: every EUR price we observed
 ), g AS (
   SELECT COALESCE(l.property_id, -l.id) AS gkey,
          -- the ad that represents the group: an active one, most recently seen
-         (array_agg(l.id ORDER BY l.removed_at IS NULL DESC, l.last_seen_at DESC, l.id DESC))[1] AS rep_id,
-         count(*) AS n_ads, count(*) FILTER (WHERE l.removed_at IS NULL) AS n_active,
+         (array_agg(l.id ORDER BY (l.removed_at IS NULL AND l.in_scope IS NOT FALSE) DESC, l.last_seen_at DESC, l.id DESC))[1] AS rep_id,
+         count(*) AS n_ads, count(*) FILTER (WHERE l.removed_at IS NULL AND l.in_scope IS NOT FALSE) AS n_active,
          min(l.first_seen_at) AS group_first_seen_at, min(l.posted_at) AS group_first_posted_at,
          max(lp.mx) AS max_eur, min(lp.mn) AS min_eur,
          (array_agg(lp.fst ORDER BY lp.first_at) FILTER (WHERE lp.fst IS NOT NULL))[1] AS first_eur,
          sum(lp.n) AS n_obs, max(lp.last_at) AS last_obs_at
   FROM listing l LEFT JOIN lp ON lp.listing_id = l.id
   GROUP BY 1
-), mark AS (    -- a mark on the property wins over a mark on one of its ads
+), mark AS (    -- the dashboard writes marks on every ad of the group, so they follow ads through dedup
+                -- merges and splits; the most recently updated one wins. Property-level marks are read too.
   SELECT DISTINCT ON (gkey) gkey, favorite, status, note FROM (
-    SELECT um.property_id AS gkey, 0 AS pri, um.updated_at, um.favorite, um.status, um.note
+    SELECT um.property_id AS gkey, um.updated_at, um.favorite, um.status, um.note
       FROM user_mark um WHERE um.property_id IS NOT NULL
     UNION ALL
-    SELECT COALESCE(l.property_id, -l.id), 1, um.updated_at, um.favorite, um.status, um.note
+    SELECT COALESCE(l.property_id, -l.id), um.updated_at, um.favorite, um.status, um.note
       FROM user_mark um JOIN listing l ON l.id = um.listing_id
-  ) m ORDER BY gkey, pri, updated_at DESC
+  ) m ORDER BY gkey, updated_at DESC
 )
 SELECT d.*, g.n_ads, g.n_active, g.group_first_seen_at, g.group_first_posted_at,
        g.max_eur, g.min_eur, g.first_eur, g.n_obs, g.last_obs_at,
@@ -78,7 +80,7 @@ WITH obs AS (   -- each observed price holds until the next observation of the s
   CROSS JOIN LATERAL generate_series(
       date_trunc('month', o.observed_at),
       LEAST(COALESCE(date_trunc('month', o.next_at) - interval '1 month', date_trunc('month', now())),
-            COALESCE(date_trunc('month', l.removed_at), date_trunc('month', now()))),
+            COALESCE(date_trunc('month', l.removed_at) - interval '1 month', date_trunc('month', now()))),
       interval '1 month') gs
 )
 SELECT DISTINCT ON (h.month, COALESCE(l.property_id, -l.id))

@@ -132,8 +132,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/g/{gkey}/mark")
     def mark(gkey: int, favorite: str = Form(""), status: str = Form(""), note: str = Form("")):
         with db() as conn:
-            _group_ids(conn, gkey)
-            queries.save_mark(conn, gkey, favorite == "1", status, note)
+            ids = _group_ids(conn, gkey)
+            queries.save_mark(conn, ids, favorite == "1", status, note)
         return _back(gkey, "Salvat.")
 
     @app.post("/g/{gkey}/split/{ad_id}")
@@ -156,6 +156,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 queries.merge_ads(conn, ids[0], other_id)
             except LookupError:
                 return _back(gkey, f"Anunțul #{other_id} nu e în baza de date.")
+            except queries.NotGroupable:
+                return _back(gkey, f"Anunțul #{other_id} nu are încă detalii sau e în afara razei; "
+                                   "scraperul nu îl poate grupa. Încearcă după ce îi descarcă detaliile.")
         return _back(gkey, f"Unit cu #{other_id} la următoarea rulare a scraperului.")
 
     @app.post("/g/{gkey}/override/{a}/{b}/delete")
@@ -168,7 +171,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/trends", response_class=HTMLResponse)
     def trends(request: Request):
         qp = request.query_params
-        cat = queries._int(qp.get("cat"), 0, 10**6)
+        cat = queries._int(qp.get("cat"), 0, queries.CAT_ID_MAX)
         cat = cat if cat in config.SUBCATEGORIES else 1404
         locs = [x for x in qp.getlist("locality") if x][: config.TREND_MAX_LOCALITIES]
         with db() as conn:

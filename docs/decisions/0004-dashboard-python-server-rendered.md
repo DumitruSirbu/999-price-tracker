@@ -9,6 +9,9 @@ charts drawn as SVG on the server, no JavaScript build. Third docker compose ser
 - Every request runs as `dashboard_app` (NOLOGIN role, `SET ROLE` after connecting): SELECT on all tables,
   INSERT/UPDATE/DELETE only on user_mark and match_override. A test proves writes to scraper tables fail.
 - One card per property (repost group); an ad not grouped yet (no details) is its own card.
+- Marks (favourite/status/note) are written on every ad of the group, not on the property id: dedup can merge
+  and renumber properties, ad ids never change, so a mark cannot be orphaned.
+- An ad is "active" only if not removed AND not out of scope (out-of-scope ads are no longer refreshed).
 - Only ads with `in_scope = true` by default (decision 0003); undecided ones behind a checkbox.
 - Filters that need detail fields (rooms, area, floor, condition, sector, €/m²) report how many ads they
   had to hide because details are not fetched yet, instead of silently showing a short list.
