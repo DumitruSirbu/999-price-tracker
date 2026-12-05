@@ -33,5 +33,8 @@ API facts (verified 2026-12-05, POST https://999.md/graphql, header `lang: ro`):
   type, 253 condition, 245 land area. Houses (1406) ids not pinned; normalize.py falls back to titles.
 - advert.priceHistory exists (999's own); `date` came back empty on the first sample.
 - Photos: https://i.simpalsmedia.com/999.md/BoardImages/900x900/<filename from feature 14>.
-- Raion option ids: Chișinău 12900, Ialoveni 12886, Anenii Noi 12905, Strășeni 12910, Criuleni 12888.
+- Raion option ids (feature 7): Chișinău 12900, Ialoveni 12886, Anenii Noi 12905, Strășeni 12910, Criuleni 12888,
+  Hîncești 12876, Dubăsari 12879, Orhei 12909, Nisporeni 12877, Călărași 12907. Full list:
+  `{ feature(input:{id:7}) { id title { translated } options { id title { translated } } } }`.
+- Scope: 25 km (decision 0003); tracker/places.csv is a GeoNames extract (places within 40 km).
 - Earlier July research (TypeScript, abandoned) lives in ~/Documents/Personal projects/real-estate-tracker-md/docs.

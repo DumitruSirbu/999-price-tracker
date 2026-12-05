@@ -42,10 +42,11 @@ LOCALITY_MARGIN_KM = 3.0
 
 # Real-estate subcategories: 1404 apartments+rooms, 1406 houses, 1407 land.
 SUBCATEGORIES = (1404, 1406, 1407)
-# Raion option ids (feature 7) whose territory intersects the 30 km circle.
-# Chișinău mun., Ialoveni, Anenii Noi, Strășeni, Criuleni, Hîncești(*)
-# (*) only northern Hîncești villages fall inside; the distance filter trims the rest.
-RAIONS = (12900, 12886, 12905, 12910, 12888)
+# Raion option ids (feature 7) with any village within RADIUS_KM + LOCALITY_MARGIN_KM (verified 2026-12-05):
+# Chișinău mun. 12900, Ialoveni 12886, Anenii Noi 12905, Strășeni 12910, Criuleni 12888,
+# Hîncești 12876 (Ruseștii Vechi 19.6 km), Dubăsari 12879 (Pîrîta 23.5 km), Orhei 12909 (Peresecina 26.1 km).
+# Search pages are cheap; per-ad village/pin checks drop everything beyond the radius.
+RAIONS = (12900, 12886, 12905, 12910, 12888, 12876, 12879, 12909)
 # Offer types to track (feature 1, filter 16). 776 = Vând (for sale). Rentals, "Cumpăr" (wanted) and
 # "Schimb" (swap) are excluded by default: they are not asking prices for an object. Override with
 # OFFER_TYPES=776,912 to add rentals.
