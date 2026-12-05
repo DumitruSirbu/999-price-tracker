@@ -1,18 +1,26 @@
 #!/bin/bash
-# Daily job for launchd. Starts at a random offset so requests don't hit 999.md at the same minute every day.
+# Called by cron every hour. Runs `tracker daily` at most once per calendar day, so a Mac that was
+# asleep at the usual time still gets its run when it wakes. Never retries the same day, even after a
+# failure or a block (politeness rule).
 set -u
 cd "$(dirname "$0")/.."
 mkdir -p logs
-LOG="logs/daily-$(date +%Y-%m-%d).log"
+TODAY=$(date +%Y-%m-%d)
+MARK="logs/.ran-$TODAY"
+[ -e "$MARK" ] && exit 0
+mkdir logs/.lock 2>/dev/null || exit 0          # another run is in progress
+trap 'rmdir logs/.lock' EXIT
+LOG="logs/daily-$TODAY.log"
 exec >>"$LOG" 2>&1
 echo "=== $(date) start"
-sleep $(( RANDOM % 5400 ))          # 0-90 min jitter
-# Postgres runs in Docker; start it if Docker Desktop is up.
+sleep $(( RANDOM % 1800 ))                      # 0-30 min jitter
+export PATH="/usr/local/bin:/opt/homebrew/bin:$PATH"
 if command -v docker >/dev/null 2>&1; then
-  docker compose up -d db || echo "docker compose failed"
+  docker compose up -d db || { echo "docker not available, will try next hour"; exit 1; }
   sleep 10
 fi
-caffeinate -i .venv/bin/tracker daily   # keep the Mac awake while it runs
+touch "$MARK"                                   # from here on, today counts as done
+caffeinate -i .venv/bin/tracker daily
 rc=$?
 echo "=== $(date) end, exit $rc"
 exit $rc

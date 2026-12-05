@@ -71,10 +71,14 @@ pytest                                                # unit tests
 TEST_DATABASE_URL=postgresql://... pytest             # + end-to-end against Postgres (drops the schema!)
 ```
 
-## Daily schedule (macOS)
+## Daily schedule (cron)
 
-```bash
-sed "s#__REPO__#$PWD#g" scripts/md.tracker.daily.plist > ~/Library/LaunchAgents/md.tracker.daily.plist
-launchctl load ~/Library/LaunchAgents/md.tracker.daily.plist
+`crontab -e`, add:
 ```
-Logs: `logs/daily-YYYY-MM-DD.log` and the `run_log` table. Remove with `launchctl unload` on the same file.
+0 * * * * "/path/to/999-price-tracker/scripts/run_daily.sh"
+```
+It fires hourly but runs `tracker daily` at most once per day (marker in `logs/.ran-YYYY-MM-DD`), so a
+day isn't lost when the Mac slept through the usual hour. A failed or blocked run is not retried the
+same day. Logs: `logs/daily-YYYY-MM-DD.log` and the `run_log` table.
+cron needs Full Disk Access (System Settings → Privacy & Security → Full Disk Access → add /usr/sbin/cron)
+because the repo is under ~/Documents.
