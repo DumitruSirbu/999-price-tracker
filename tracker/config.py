@@ -43,6 +43,12 @@ SUBCATEGORIES = (1404, 1406, 1407)
 # Chișinău mun., Ialoveni, Anenii Noi, Strășeni, Criuleni, Hîncești(*)
 # (*) only northern Hîncești villages fall inside; the distance filter trims the rest.
 RAIONS = (12900, 12886, 12905, 12910, 12888)
+# Offer types to track (feature 1, filter 16). 776 = Vând (for sale). Rentals, "Cumpăr" (wanted) and
+# "Schimb" (swap) are excluded by default: they are not asking prices for an object. Override with
+# OFFER_TYPES=776,912 to add rentals.
+OFFER_TYPES = tuple(int(x) for x in os.getenv("OFFER_TYPES", "776").split(",") if x.strip())
+# A locality centroid is used for pin-less ads only when learned from at least this many pinned ads.
+CENTROID_MIN_PINS = 5
 
 
 def _f(name: str, default: float, floor: float) -> float:

@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timezone
 
-from . import queries
+from . import config, queries
 from .client import BudgetExhausted, Client
 from .db import Jsonb, eur
 from .normalize import normalize_advert
@@ -40,6 +40,15 @@ def save_advert(conn, n: dict, now: datetime) -> None:
                      "VALUES (%s,%s,%s,%s,%s,'detail')", (n["id"], now, n["price"], n["currency"], price_eur))
 
 
+def removed_state(ad: dict | None) -> str:
+    """999 keeps state=AD_STATE_PUBLIC on expired ads (seen live on a 2017-expired ad); only isExpired tells."""
+    if not ad:
+        return "GONE"
+    if ad.get("isExpired"):
+        return "EXPIRED"
+    return ad.get("state") or "GONE"
+
+
 def fetch_details(conn, client: Client, salt: str, limit: int) -> dict:
     ids = [r["id"] for r in conn.execute(
         """SELECT id FROM listing WHERE detail_needed
@@ -61,7 +70,7 @@ def fetch_details(conn, client: Client, salt: str, limit: int) -> dict:
         now = datetime.now(timezone.utc)
         if not ad or ad.get("isExpired") or ad.get("state") not in (None, "AD_STATE_PUBLIC"):
             conn.execute("UPDATE listing SET removed_at=COALESCE(removed_at,%s), detail_needed=false, state=%s "
-                         "WHERE id=%s", (now, (ad or {}).get("state") or "GONE", lid))
+                         "WHERE id=%s", (now, removed_state(ad), lid))
             stats["removed"] += 1
         else:
             save_advert(conn, normalize_advert(ad, salt), now)
@@ -79,10 +88,10 @@ def fill_locality_centroids(conn) -> int:
                     percentile_cont(0.5) WITHIN GROUP (ORDER BY lon) AS lon,
                     count(*) AS n
              FROM listing WHERE geo_source='pin' AND locality_id IS NOT NULL
-             GROUP BY locality_id HAVING count(*) >= 3)
+             GROUP BY locality_id HAVING count(*) >= %s)
            UPDATE listing l SET lat=c.lat, lon=c.lon, geo_source='locality_centroid'
            FROM c WHERE l.locality_id=c.locality_id AND (l.geo_source IS NULL OR l.geo_source='locality_centroid')
-           RETURNING l.id, l.lat, l.lon""")
+           RETURNING l.id, l.lat, l.lon""", (config.CENTROID_MIN_PINS,))
     rows = cur.fetchall()
     from .geo import dist_center_km
     for r in rows:

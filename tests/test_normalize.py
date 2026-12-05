@@ -36,3 +36,16 @@ def test_negotiable_price_is_none():
     ad = json.loads(json.dumps(SEARCH_AD))
     ad["price"]["value"]["value"] = 0
     assert normalize_search_ad(ad)["price"] is None
+
+
+def test_offer_filter_in_search_input():
+    from tracker import queries
+    inp = queries.search_input(1407, (12900,), 0, offer_types=(776,))
+    assert {"filterId": 16, "features": [{"featureId": 1, "optionIds": [776]}]} in inp["filters"]
+
+
+def test_expired_ad_with_public_state_is_marked_expired():
+    from tracker.details import removed_state
+    # shape seen live for an ad that expired in 2017
+    assert removed_state({"state": "AD_STATE_PUBLIC", "isExpired": True, "owner": None}) == "EXPIRED"
+    assert removed_state(None) == "GONE"

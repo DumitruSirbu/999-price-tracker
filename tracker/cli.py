@@ -52,7 +52,10 @@ def main(argv=None) -> int:
             log.info("schema ready")
             return 0
         if a.command == "dedup":
-            log.info("dedup: %s", run_dedup(conn))
+            rid = db.start_run(conn, "dedup")
+            res = run_dedup(conn)
+            db.finish_run(conn, rid, 0, 0, "ok", f"dedup={res}")
+            log.info("dedup: %s", res)
             return 0
         client = Client(s)
         rid = db.start_run(conn, a.command)
@@ -86,7 +89,7 @@ def probe(s: Settings) -> int:
     """Three requests: search 3 ads, fetch one advert, fetch one image. Prints a summary, writes nothing."""
     c = Client(s)
     try:
-        d = c.graphql(queries.SEARCH, {"input": queries.search_input(1404, config.RAIONS, 0, limit=3)})
+        d = c.graphql(queries.SEARCH, {"input": queries.search_input(1404, config.RAIONS, 0, limit=3, offer_types=config.OFFER_TYPES)})
         res = d["searchAds"]
         ads = [normalize_search_ad(x) for x in res["ads"]]
         print(json.dumps({"count_1404": res["count"], "sample": ads}, default=str, ensure_ascii=False, indent=1))

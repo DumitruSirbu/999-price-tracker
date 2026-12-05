@@ -78,7 +78,7 @@ def sweep(conn, client: Client, subcats=config.SUBCATEGORIES) -> dict:
         started = datetime.now(timezone.utc)
         skip, count, seen = 0, None, set()
         while count is None or skip < count:
-            data = client.graphql(queries.SEARCH, {"input": queries.search_input(sub, config.RAIONS, skip)})
+            data = client.graphql(queries.SEARCH, {"input": queries.search_input(sub, config.RAIONS, skip, offer_types=config.OFFER_TYPES)})
             res = data["searchAds"]
             count = res["count"]
             ads = res["ads"] or []
