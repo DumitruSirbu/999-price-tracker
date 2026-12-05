@@ -12,6 +12,11 @@ from functools import lru_cache
 from importlib.resources import files
 
 CHISINAU_CITY_KM = 0.0  # the city itself; all sectors are within ~10 km
+# Same village name in several places: trust it only if all candidates lie within this spread (km).
+AMBIGUOUS_SPREAD_KM = 5.0
+# Raion names differ in form ("Chișinău mun." vs "Chișinău Municipality", "Dubăsari" vs "Dubăsari District");
+# comparing this many leading characters of the normalised names is enough to tell Moldovan raions apart.
+RAION_PREFIX_CHARS = 5
 
 
 def norm(s: str | None) -> str:
@@ -51,9 +56,10 @@ def locality_km(locality: str | None, region: str | None) -> float | None:
     if not hits:
         return None
     reg = norm(region)
-    same = [km for r, km in hits if reg and (r.startswith(reg[:5]) or reg.startswith(r[:5]))]
+    n = RAION_PREFIX_CHARS
+    same = [km for r, km in hits if reg and r and (r.startswith(reg[:n]) or reg.startswith(r[:n]))]
     if len(same) == 1:
         return same[0]
     kms = same or [km for _, km in hits]
     # several places share the name: only trust it if they agree within 5 km
-    return min(kms) if max(kms) - min(kms) <= 5 else None
+    return min(kms) if max(kms) - min(kms) <= AMBIGUOUS_SPREAD_KM else None

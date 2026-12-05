@@ -13,4 +13,4 @@ COPY tracker ./tracker
 RUN pip install --no-cache-dir .
 COPY scripts ./scripts
 ENV TZ=Europe/Chisinau PYTHONUNBUFFERED=1 TRACKER_IN_DOCKER=1
-CMD ["/bin/sh", "-c", "tracker init && exec supercronic /app/scripts/crontab"]
+CMD ["/bin/sh", "-c", "tracker init && exec /usr/local/bin/supercronic /app/scripts/crontab"]

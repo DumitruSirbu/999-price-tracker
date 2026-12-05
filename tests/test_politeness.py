@@ -62,3 +62,21 @@ def test_floors_themselves_not_lowered():
     assert config.API_REQUESTS_PER_RUN_CEILING <= 3000
     assert config.IMAGES_PER_RUN_CEILING <= 10000
     assert config.MAX_CONSECUTIVE_HARD_ERRORS <= 3
+
+
+def test_local_storage_check(tmp_path, monkeypatch):
+    from tracker.images import storage_check
+    monkeypatch.setenv("IMAGE_STORAGE", "local")
+    monkeypatch.setenv("IMAGE_LOCAL_DIR", str(tmp_path))
+    assert storage_check(Settings()).startswith("local storage OK")
+    assert not any(tmp_path.rglob("probe.txt"))
+
+
+def test_s3_requires_all_settings(monkeypatch):
+    import pytest as _p
+    from tracker.images import Storage
+    monkeypatch.setenv("IMAGE_STORAGE", "s3")
+    for k in ("S3_ENDPOINT_URL", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    with _p.raises(RuntimeError):
+        Storage(Settings())

@@ -7,6 +7,8 @@
   tracker dedup                 group reposts into properties (no network)
   tracker daily                 sweep -> details -> geo -> images -> dedup
   tracker probe                 3 requests, to check access and politeness settings
+  tracker storage-check         write/read/delete one object in the image store (no 999 traffic)
+  tracker upload-local          copy photos from the local dir to S3/R2 (one-off, after switching)
 """
 from __future__ import annotations
 
@@ -27,7 +29,7 @@ from .sweep import sweep
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="tracker")
-    ap.add_argument("command", choices=["init", "sweep", "details", "images", "dedup", "daily", "probe"])
+    ap.add_argument("command", choices=["init", "sweep", "details", "images", "dedup", "daily", "probe", "storage-check", "upload-local"])
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--subcat", type=int, action="append", help="limit sweep to these subcategories")
     ap.add_argument("-v", "--verbose", action="store_true")
@@ -41,6 +43,10 @@ def main(argv=None) -> int:
 
     if a.command == "probe":
         return probe(s)
+    if a.command == "storage-check":
+        from .images import storage_check
+        print(storage_check(s))
+        return 0
 
     if not s.phone_hash_salt and a.command in ("details", "daily"):
         log.error("PHONE_HASH_SALT is empty; set it in .env first")
@@ -50,6 +56,10 @@ def main(argv=None) -> int:
         if a.command == "init":
             db.init_schema(conn)
             log.info("schema ready")
+            return 0
+        if a.command == "upload-local":
+            from .images import upload_local_to_s3
+            log.info("upload-local: %s", upload_local_to_s3(conn, s))
             return 0
         if a.command == "dedup":
             rid = db.start_run(conn, "dedup")

@@ -44,14 +44,19 @@ def scope_from_locality(lk: float | None) -> bool | None:
 def upsert_seen(conn, subcat: int, ad: dict, now: datetime) -> str:
     """Returns 'new' | 'price' | 'bumped' | 'same' | 'outside'."""
     lk = locality_km(ad["locality"], ad["region"])
-    row = conn.execute("SELECT price, currency, reseted_at, removed_at, in_scope FROM listing WHERE id=%s",
-                       (ad["id"],)).fetchone()
-    if lk is not None and lk > config.RADIUS_KM + config.LOCALITY_MARGIN_KM:
+    row = conn.execute("SELECT price, currency, reseted_at, removed_at, in_scope, geo_source FROM listing "
+                       "WHERE id=%s", (ad["id"],)).fetchone()
+    pinned = row is not None and row["geo_source"] == "pin"   # a map pin already decided scope: it wins
+    if pinned and row["in_scope"] is False:
+        return "outside"
+    if not pinned and lk is not None and lk > config.RADIUS_KM + config.LOCALITY_MARGIN_KM:
         if row is not None and row["in_scope"] is not False:
             conn.execute("UPDATE listing SET in_scope=false, locality_km=%s WHERE id=%s", (lk, ad["id"]))
         return "outside"
-    if row is not None and row["in_scope"] is False:
-        return "outside"          # decided by map pin earlier
+    if row is not None and not pinned:
+        # village-based scope for rows without a pin (also backfills rows stored before scope existed)
+        conn.execute("UPDATE listing SET in_scope=%s, locality_km=%s WHERE id=%s",
+                     (scope_from_locality(lk), lk, ad["id"]))
     price_eur = eur(conn, ad["price"], ad["currency"])
     if row is None:
         conn.execute(
@@ -86,7 +91,20 @@ def upsert_seen(conn, subcat: int, ad: dict, now: datetime) -> str:
     return result
 
 
+def backfill_scope(conn) -> int:
+    """Rows stored before scope existed: decide from the map pin, and drop untracked offer types."""
+    n = conn.execute("""UPDATE listing SET in_scope = (dist_center_km <= %s)
+                        WHERE in_scope IS NULL AND geo_source = 'pin' AND dist_center_km IS NOT NULL""",
+                     (config.RADIUS_KM,)).rowcount
+    n += conn.execute("""UPDATE listing SET in_scope = false
+                         WHERE in_scope IS NULL AND offer_type_id IS NOT NULL AND NOT (offer_type_id = ANY(%s))""",
+                      (list(config.OFFER_TYPES),)).rowcount
+    conn.commit()
+    return n
+
+
 def sweep(conn, client: Client, subcats=config.SUBCATEGORIES) -> dict:
+    backfill_scope(conn)
     refresh_fx(conn, client)
     stats = {"new": 0, "price": 0, "bumped": 0, "same": 0, "outside": 0, "missing": 0}
     for sub in subcats:
