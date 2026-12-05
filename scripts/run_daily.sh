@@ -13,4 +13,6 @@ if command -v docker >/dev/null 2>&1; then
   sleep 10
 fi
 caffeinate -i .venv/bin/tracker daily   # keep the Mac awake while it runs
-echo "=== $(date) end, exit $?"
+rc=$?
+echo "=== $(date) end, exit $rc"
+exit $rc
