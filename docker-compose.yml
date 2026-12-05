@@ -17,6 +17,7 @@ services:
 
   scraper:
     build: .
+    init: true                   # tini as PID 1, so supercronic doesn't re-exec itself as a reaper
     restart: unless-stopped
     depends_on:
       db:
