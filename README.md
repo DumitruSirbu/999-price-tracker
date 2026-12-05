@@ -1,0 +1,72 @@
+# 999-price-tracker
+
+Archives 999.md real-estate ads (apartments 1404, houses 1406, land 1407) within ~30 km of Chișinău centre,
+so price history survives after 999 hides or deletes ads. Groups reposts of the same flat/plot into one
+**property** so you can follow its price across reposts. Postgres is the single source of truth; a dashboard
+(later) reads the views at the bottom of `db/schema.sql`.
+
+## How it works
+
+| Step | What | 999 requests |
+|---|---|---|
+| `sweep` | Pages through every search result (200 ads/page, 5 raions × 3 categories). Records new ads, price changes, and ads that disappeared. | ~165/day |
+| `details` | One GraphQL call per new/changed/missing ad: all attributes, map pin, seller id, dates, 999's own price history. Confirms removals. | = new ads/day (~300-800) |
+| `images` | Downloads the first 8 photos of each in-radius ad from the CDN, stores a 1024px WebP + perceptual hashes. A photo reused by a repost is downloaded once. | ~8 per new ad |
+| `dedup` | Groups ads into properties: shared photos (pHash) + compatible attributes, or same seller + identical attributes. Manual overrides win. | 0 |
+| `daily` | All of the above in order. | |
+
+Data source: 999.md's own (unofficial, undocumented) GraphQL API at `https://999.md/graphql`, verified live 2026-12-05.
+It can change without notice. If a run reports `error`/`blocked`, check `run_log`.
+
+## Politeness (hard rule)
+
+* One request at a time, random 8–15 s pause between API calls (floor 6–12 s; config can only make it slower).
+* 1.5–3 s between photo downloads; a 1–3 minute pause every 40 requests.
+* Per-run ceilings: 1500 API calls, 3000 photos (hard caps 3000 / 10000).
+* 429/403/5xx/challenge page → back off 1, 5, 15 min; 3 in a row → stop the run.
+* No proxies, no IP rotation, no fingerprint tricks.
+
+Floors live in `tracker/config.py`. `tests/test_politeness.py` fails if anyone lowers them via env.
+
+## Privacy
+
+Seller phone numbers are never stored; only a salted SHA-256 (for matching reposts by the same seller).
+Keep `PHONE_HASH_SALT` secret and constant, or matching breaks. Personal use only: don't republish ads.
+
+## Setup (macOS)
+
+```bash
+brew install python@3.12 postgresql@16 && brew services start postgresql@16
+createuser -s tracker && createdb -O tracker tracker   # or: docker compose up -d db
+python3.12 -m venv .venv && . .venv/bin/activate && pip install -e '.[dev]'
+cp .env.example .env    # set PHONE_HASH_SALT (e.g. `openssl rand -hex 32`) and DATABASE_URL
+tracker init
+tracker probe           # 3 requests; prints a sample ad
+tracker daily           # first run: expect it to stop at the per-run budget; just run it again tomorrow
+```
+
+Schedule `tracker daily` once a day (launchd/cron), at a random-ish time.
+
+The first backfill (~32k ads, ~250k photos) takes about 3–4 weeks at these rates. That is intended.
+
+## Image storage
+
+`IMAGE_STORAGE=local` writes to `./data/images`. For the long term use Cloudflare R2 (free 10 GB, then
+$0.015/GB-month, no egress fees): set `IMAGE_STORAGE=s3` and the `S3_*` vars. Expected size: ~60–80 KB per
+stored photo → ~15–20 GB for the backfill, a few GB/month after.
+
+## Tables and views
+
+* `listing`: one row per 999 ad, never deleted. `removed_at` set when 999 confirms it gone.
+* `price_observation`: every distinct price we saw (sweep/detail), with EUR conversion at 999's daily rate.
+* `photo`, `listing_photo`: deduplicated photos with pHash/dHash.
+* `property`, `property_link`: repost groups with match evidence.
+* `user_mark`, `match_override`: **dashboard-owned** (favourites, statuses, notes; manual merge/split).
+* Views: `listing_price_summary`, `locality_month_stats` (median price and price per m²/ar by locality and month, one vote per property), `property_timeline`.
+
+## Tests
+
+```bash
+pytest                                                # unit tests
+TEST_DATABASE_URL=postgresql://... pytest             # + end-to-end against Postgres (drops the schema!)
+```

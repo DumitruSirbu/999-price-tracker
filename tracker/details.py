@@ -1,0 +1,91 @@
+"""Fetch full details (one ~5 KB GraphQL call per ad) for new, changed or possibly-removed ads."""
+from __future__ import annotations
+
+import logging
+from datetime import datetime, timezone
+
+from . import queries
+from .client import BudgetExhausted, Client
+from .db import Jsonb, eur
+from .normalize import normalize_advert
+
+log = logging.getLogger(__name__)
+
+COLS = ("subcategory_id offer_type offer_type_id title body_ro body_ru rooms area_m2 land_area_ar floor "
+        "floors_total housing_type condition author_type region_id region locality_id locality sector_id "
+        "sector street house_no lat lon geo_source dist_center_km owner_id owner_login phone_hashes "
+        "state price currency price_mode posted_at reseted_at expire_at").split()
+
+
+def save_advert(conn, n: dict, now: datetime) -> None:
+    price_eur = eur(conn, n["price"], n["currency"])
+    feats = dict(n["features"])
+    feats["_price_history_999"] = n["price_history"]
+    sets = ", ".join(f"{c}=%({c})s" for c in COLS)
+    params = {c: n[c] for c in COLS} | {"id": n["id"], "features": Jsonb(feats), "price_eur": price_eur, "now": now}
+    cur = conn.execute(
+        f"""UPDATE listing SET {sets}, features=%(features)s, price_eur=%(price_eur)s,
+                detail_fetched_at=%(now)s, detail_needed=false, removed_at=NULL,
+                images_done = images_done AND features->'14' = %(features)s->'14'
+            WHERE id=%(id)s RETURNING id""", params)
+    if cur.fetchone() is None:  # fetched directly by id, never swept
+        cols = ["id", *COLS, "features", "price_eur", "detail_fetched_at", "detail_needed"]
+        vals = ", ".join(f"%({c})s" for c in cols[:-2]) + ", %(now)s, false"
+        conn.execute(f"INSERT INTO listing ({', '.join(cols)}) VALUES ({vals})", params)
+    last = conn.execute("SELECT price, currency FROM price_observation WHERE listing_id=%s "
+                        "ORDER BY observed_at DESC LIMIT 1", (n["id"],)).fetchone()
+    if last is None or (last["price"] is not None and n["price"] is not None and
+                        (float(last["price"]) != n["price"] or last["currency"] != n["currency"])):
+        conn.execute("INSERT INTO price_observation (listing_id, observed_at, price, currency, price_eur, source) "
+                     "VALUES (%s,%s,%s,%s,%s,'detail')", (n["id"], now, n["price"], n["currency"], price_eur))
+
+
+def fetch_details(conn, client: Client, salt: str, limit: int) -> dict:
+    ids = [r["id"] for r in conn.execute(
+        """SELECT id FROM listing WHERE detail_needed
+           ORDER BY (detail_fetched_at IS NULL) DESC, first_seen_at DESC LIMIT %s""", (limit,))]
+    stats = {"fetched": 0, "removed": 0}
+    for lid in ids:
+        try:
+            data = client.graphql(queries.ADVERT, {"id": str(lid)})
+        except BudgetExhausted:
+            break
+        except RuntimeError as e:  # GraphQL-level error for this one ad; don't guess "removed"
+            log.warning("advert %s: %s", lid, e)
+            conn.execute("UPDATE listing SET detail_needed=false, state='FETCH_ERROR' WHERE id=%s", (lid,))
+            conn.commit()
+            stats.setdefault("errors", 0)
+            stats["errors"] += 1
+            continue
+        ad = data.get("advert")
+        now = datetime.now(timezone.utc)
+        if not ad or ad.get("isExpired") or ad.get("state") not in (None, "AD_STATE_PUBLIC"):
+            conn.execute("UPDATE listing SET removed_at=COALESCE(removed_at,%s), detail_needed=false, state=%s "
+                         "WHERE id=%s", (now, (ad or {}).get("state") or "GONE", lid))
+            stats["removed"] += 1
+        else:
+            save_advert(conn, normalize_advert(ad, salt), now)
+            stats["fetched"] += 1
+        conn.commit()
+    return stats
+
+
+def fill_locality_centroids(conn) -> int:
+    """Ads without a map pin get the median pin of their locality (learned from other ads)."""
+    cur = conn.execute(
+        """WITH c AS (
+             SELECT locality_id,
+                    percentile_cont(0.5) WITHIN GROUP (ORDER BY lat) AS lat,
+                    percentile_cont(0.5) WITHIN GROUP (ORDER BY lon) AS lon,
+                    count(*) AS n
+             FROM listing WHERE geo_source='pin' AND locality_id IS NOT NULL
+             GROUP BY locality_id HAVING count(*) >= 3)
+           UPDATE listing l SET lat=c.lat, lon=c.lon, geo_source='locality_centroid'
+           FROM c WHERE l.locality_id=c.locality_id AND (l.geo_source IS NULL OR l.geo_source='locality_centroid')
+           RETURNING l.id, l.lat, l.lon""")
+    rows = cur.fetchall()
+    from .geo import dist_center_km
+    for r in rows:
+        conn.execute("UPDATE listing SET dist_center_km=%s WHERE id=%s", (dist_center_km(r["lat"], r["lon"]), r["id"]))
+    conn.commit()
+    return len(rows)

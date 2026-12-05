@@ -1,0 +1,23 @@
+# Notes for Claude (the maintainer of this repo)
+
+The owner (Dima) does not edit code; Claude maintains it. Keep this file and README.md current.
+
+Hard rules:
+- Never weaken the politeness floors in tracker/config.py, never add concurrency, proxies, IP rotation or
+  anti-bot evasion. If 999 starts blocking, slow down or stop and tell Dima.
+- Never store raw phone numbers. Only salted hashes.
+- The dashboard may write only to user_mark and match_override; the scraper never writes those.
+- Schema changes must be additive and idempotent (db/schema.sql is re-run by `tracker init`).
+
+API facts (verified 2026-12-05, POST https://999.md/graphql, header `lang: ro`):
+- searchAds(input: Ads_SearchInput) accepts pagination.limit 200. Region filter: filterId 32 / featureId 7.
+  Offer type: filterId 16 / featureId 1 (776 = Vând). Dates need `(input:{format:"2006-01-02T15:04:05Z07:00"})`
+  or they come back empty.
+- advert(input:{id}) + groups(placement: VIEW_ONE_DESKTOP) returns every feature with its Romanian title.
+  Feature ids: 1 offer, 2 price, 3 map pin, 7 raion, 8 locality, 9 sector, 10 street, 11 house no, 13 body,
+  14 images, 16 contacts, 795 author type, 241 rooms, 244 total area, 248 floor, 249 floors, 852 housing
+  type, 253 condition, 245 land area. Houses (1406) ids not pinned; normalize.py falls back to titles.
+- advert.priceHistory exists (999's own); `date` came back empty on the first sample.
+- Photos: https://i.simpalsmedia.com/999.md/BoardImages/900x900/<filename from feature 14>.
+- Raion option ids: Chișinău 12900, Ialoveni 12886, Anenii Noi 12905, Strășeni 12910, Criuleni 12888.
+- Earlier July research (TypeScript, abandoned) lives in ~/Documents/Personal projects/real-estate-tracker-md/docs.

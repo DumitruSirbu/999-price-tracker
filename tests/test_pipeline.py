@@ -1,0 +1,91 @@
+"""End-to-end against a real Postgres with a fake 999.md. Runs only if TEST_DATABASE_URL is set."""
+import copy
+import io
+import os
+
+import pytest
+from PIL import Image, ImageDraw
+
+from tests.fixtures import ADVERT, SEARCH_AD
+from tracker import db
+from tracker.config import Settings
+from tracker.dedup import run_dedup
+from tracker.details import fetch_details, fill_locality_centroids
+from tracker.images import fetch_images
+from tracker.sweep import sweep
+
+URL = os.getenv("TEST_DATABASE_URL")
+pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL not set")
+
+
+def _img(seed: int) -> bytes:
+    im = Image.new("RGB", (400, 300), (seed * 40 % 255, 120, 200))
+    d = ImageDraw.Draw(im)
+    for k in range(6):
+        x = seed * 37 % 300 + k * 10
+        d.rectangle([x, k * 40, x + 60, k * 40 + 30], fill=(k * 40, seed * 70 % 255, 50))
+    b = io.BytesIO(); im.save(b, "JPEG", quality=90); return b.getvalue()
+
+
+class Fake:
+    """Ads 1 and 2: same flat reposted with the same photos. Ad 3: a different flat."""
+    def __init__(self):
+        self.prices = {"1": 70000, "2": 69000, "3": 90000}
+        self.api = type("P", (), {"count": 0})(); self.img = type("P", (), {"count": 0})()
+
+    def graphql(self, q, v=None, lang="ro"):
+        self.api.count += 1
+        if "getMainCurrenciesRates" in q:
+            return {"getMainCurrenciesRates": {"mainCurrenciesRates": [
+                {"key": "RATES_MAIN_CURRENCY_MDL", "ratios": [{"key": "RATES_MAIN_CURRENCY_EUR", "value": 0.05}]}]}}
+        if "searchAds" in q:
+            ads = []
+            if v["input"]["subCategoryId"] == 1404:
+                for i, p in self.prices.items():
+                    a = copy.deepcopy(SEARCH_AD); a["id"] = i; a["price"]["value"]["value"] = p; ads.append(a)
+            return {"searchAds": {"count": len(ads), "ads": ads}}
+        i = v["id"]
+        if i not in self.prices:
+            return {"advert": None}
+        a = copy.deepcopy(ADVERT); a["id"] = i
+        a["groups"][2]["controls"][0]["feature"]["value"]["value"] = self.prices[i]
+        a["groups"][5]["controls"][0]["feature"]["value"] = ["p1.jpg", "p2.jpg"] if i in "12" else ["p3.jpg", "p4.jpg"]
+        if i == "3":
+            a["groups"][1]["controls"][4]["feature"]["value"]["translated"] = "8"
+            a["owner"]["id"] = "other"
+        return {"advert": a}
+
+    def image(self, name):
+        self.img.count += 1
+        return _img(int(name[1]))
+
+
+def test_pipeline(monkeypatch):
+    monkeypatch.setenv("IMAGE_LOCAL_DIR", "/tmp/tracker-test-images")
+    s = Settings()
+    with db.connect(URL) as conn:
+        conn.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;"); conn.commit()
+        db.init_schema(conn)
+        f = Fake()
+        assert sweep(conn, f)["new"] == 3
+        assert fetch_details(conn, f, "salt", 100)["fetched"] == 3
+        fill_locality_centroids(conn)
+        im = fetch_images(conn, f, s, 100)
+        assert im["downloaded"] == 4 and im["reused"] == 2
+        assert run_dedup(conn)["properties_multi"] == 1
+        props = conn.execute("SELECT id, property_id FROM listing ORDER BY id").fetchall()
+        assert props[0]["property_id"] == props[1]["property_id"] != props[2]["property_id"]
+
+        # Day 2: price drop on ad 1, ad 3 disappears.
+        f.prices["1"] = 65000; del f.prices["3"]
+        st = sweep(conn, f)
+        assert st["price"] == 1 and st["missing"] == 1
+        assert fetch_details(conn, f, "salt", 100)["removed"] == 1
+        hist = conn.execute("SELECT price FROM price_observation WHERE listing_id=1 ORDER BY observed_at").fetchall()
+        assert [float(h["price"]) for h in hist] == [70000, 65000]
+        assert conn.execute("SELECT removed_at FROM listing WHERE id=3").fetchone()["removed_at"] is not None
+        before = {r["id"]: r["property_id"] for r in conn.execute("SELECT id, property_id FROM listing")}
+        run_dedup(conn)
+        after = {r["id"]: r["property_id"] for r in conn.execute("SELECT id, property_id FROM listing")}
+        assert before == after
+        assert conn.execute("SELECT count(*) AS n FROM locality_month_stats").fetchone()["n"] >= 1
