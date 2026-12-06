@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -32,11 +32,32 @@ PUBLIC_PATHS = ("/login", "/static/")   # reachable without a session
 def _fmt_num(v, digits=0):
     if v is None:
         return "–"
-    return f"{float(v):,.{digits}f}".replace(",", " ")
+    # Romanian style, as in the design: thin-space thousands, decimal comma (1 075; 12,8)
+    return f"{float(v):,.{digits}f}".replace(",", " ").replace(".", ",")
 
 
 def _fmt_date(v):
     return v.strftime("%d.%m.%Y") if v else "–"
+
+
+CAT_ICON = {1404: "flat", 1406: "house", 1407: "map"}
+CAT_SINGULAR = {1404: "Apartament", 1406: "Casă", 1407: "Teren"}
+LOT_TYPE_RO = {"constructii": "Teren pentru construcții", "agricol": "Teren agricol", "gradina": "Teren grădină",
+               "industrial": "Teren industrial", "lac": "Teren lângă lac", "plantatii": "Teren cu plantații",
+               "forestier": "Teren forestier"}
+MONTHS_RO = ("ianuarie", "februarie", "martie", "aprilie", "mai", "iunie", "iulie", "august", "septembrie",
+             "octombrie", "noiembrie", "decembrie")
+
+
+def active_filter_count(f: queries.Filters) -> int:
+    """Filters set in the drawer (the badge on the Filtre button). Tabs, land purpose, search, sort and view
+    have their own visible controls, so they are not counted."""
+    return sum(bool(x) for x in (
+        f.price_min is not None or f.price_max is not None, f.area_min is not None or f.area_max is not None,
+        f.land_min is not None or f.land_max is not None, f.unit_min is not None or f.unit_max is not None,
+        f.rooms, f.not_first or f.not_last, f.region or f.locality or f.sector, f.condition, f.author, f.housing,
+        f.dist_max is not None, f.drop_min_pct, f.fav, f.status, not f.include_undecided, not f.active_only,
+        not f.sale_only, f.photos_only))
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -49,9 +70,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     tpl = Jinja2Templates(directory=HERE / "templates")
     tpl.env.filters.update(eur=charts.eur, num=_fmt_num, date=_fmt_date)
     # Cache-busting: the browser keeps style.css; a new version must get a new URL or new pages render unstyled.
-    static_v = hashlib.sha256((HERE / "static" / "style.css").read_bytes()).hexdigest()[:10]
+    static_v = hashlib.sha256((HERE / "static" / "style.css").read_bytes()
+                              + (HERE / "static" / "app.js").read_bytes()).hexdigest()[:10]
     tpl.env.globals.update(SUBCATEGORIES=config.SUBCATEGORIES, AD_URL=config.AD_URL, LAND=config.LAND,
-                           CONFIDENCE_RO=queries.CONFIDENCE_RO,
+                           CONFIDENCE_RO=queries.CONFIDENCE_RO, STATUS_UI=config.STATUS_UI, CAT_ICON=CAT_ICON,
+                           CAT_SINGULAR=CAT_SINGULAR, LOT_TYPE_RO=LOT_TYPE_RO, MONTHS_RO=MONTHS_RO,
                            STATIC_V=static_v)
     expected = "Basic " + base64.b64encode(f"{s.user}:{s.password}".encode()).decode()
     # Session cookies are signed with a key derived from the password: changing DASHBOARD_PASSWORD logs
@@ -98,17 +121,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return tpl.TemplateResponse(request, "login.html", {"next": _safe_next(next), "error": None})
 
     @app.post("/login")
-    async def login(request: Request, user: str = Form(""), password: str = Form(""), next: str = Form("/")):
+    async def login(request: Request, user: str = Form(""), password: str = Form(""), next: str = Form("/"),
+                    remember: str = Form("")):
         ok = secrets.compare_digest(user.encode(), s.user.encode()) & secrets.compare_digest(
             password.encode(), s.password.encode())
         if not ok:
             await asyncio.sleep(config.LOGIN_FAIL_DELAY_S)
-            return tpl.TemplateResponse(request, "login.html", {"next": _safe_next(next),
-                                        "error": "Utilizator sau parolă greșită."}, status_code=401)
+            return tpl.TemplateResponse(request, "login.html", {
+                "next": _safe_next(next), "user": user[:100], "remember": remember == "1",
+                "error": "Utilizatorul sau parola nu sunt corecte. Încearcă din nou."}, status_code=401)
         r = RedirectResponse(_safe_next(next), status_code=303)
-        r.set_cookie(COOKIE, _sign(int(time.time()) + config.SESSION_DAYS * 86400),
-                     max_age=config.SESSION_DAYS * 86400, httponly=True, samesite="lax",
-                     secure=request.url.scheme == "https")
+        # "Ține-mă conectat": a 30-day cookie. Otherwise a browser-session cookie (no max_age) that the server
+        # also stops honouring after SESSION_SHORT_HOURS, in case the browser is never closed.
+        if remember == "1":
+            r.set_cookie(COOKIE, _sign(int(time.time()) + config.SESSION_DAYS * 86400),
+                         max_age=config.SESSION_DAYS * 86400, httponly=True, samesite="lax",
+                         secure=request.url.scheme == "https")
+        else:
+            r.set_cookie(COOKIE, _sign(int(time.time()) + config.SESSION_SHORT_HOURS * 3600), httponly=True,
+                         samesite="lax", secure=request.url.scheme == "https")
         return r
 
     @app.post("/logout")
@@ -125,23 +156,79 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         items += [(k, v) for k, v in change.items() if v is not None]
         return "?" + urlencode(items)
 
+    def toggle(request: Request, key: str, value: str, current: list, **change) -> str:
+        """Link that adds or removes one value of a repeated parameter (e.g. lot=), keeping the rest."""
+        vals = [v for v in current if v != value] + ([] if value in current else [value])
+        items = [(k, v) for k, v in request.query_params.multi_items() if k != key and k not in change and v != ""]
+        items += [(key, v) for v in vals] + [(k, v) for k, v in change.items() if v is not None]
+        return "?" + urlencode(items)
+
+    def here(request: Request) -> str:
+        return request.url.path + (f"?{request.url.query}" if request.url.query else "")
+
+    def page(request: Request, name: str, conn, ctx: dict, status_code: int = 200):
+        """Every full page gets the sidebar: counts per category and the scraper's coverage."""
+        ctx.setdefault("nav", queries.nav_counts(conn))
+        ctx.setdefault("cov", queries.coverage(conn))
+        ctx.setdefault("here", here(request))
+        ctx.setdefault("qs", lambda **c: qs(request, **c))
+        ctx.setdefault("toggle", lambda key, value, current, **c: toggle(request, key, value, current, **c))
+        ctx.setdefault("statuses", config.STATUS_SUGGESTIONS)
+        return tpl.TemplateResponse(request, name, ctx, status_code=status_code)
+
+    def _preview_row(conn, gkey: int) -> dict | None:
+        g = queries.group_summary(conn, gkey)
+        if g is None:
+            return None
+        g["cover"] = queries.covers_for(conn, [g["cover_listing_id"]]).get(g["cover_listing_id"])
+        g["n_photos"] = len(queries.photos(conn, [a["id"] for a in queries.group_ads(conn, gkey)]))
+        return g
+
     @app.get("/", response_class=HTMLResponse)
     def listings(request: Request):
         f = queries.Filters.parse(request.query_params)
+        sel_key = queries._int(request.query_params.get("sel"), -10**15, 10**15)
         with db() as conn:
             if "cat" not in request.query_params:
                 f.cat = queries.busiest_category(conn)
             res = queries.search(conn, f)
             opts = queries.options(conn, f.cat)
-            cov = queries.coverage(conn)
-        pages = max(1, -(-res["total"] // config.PAGE_SIZE))
-        return tpl.TemplateResponse(request, "listings.html", {
-            "f": f, "res": res, "opts": opts, "cov": cov, "sorts": queries.SORTS,
-            "exit_choices": queries.EXIT_CHOICES, "lot_choices": queries.LOT_CHOICES,
-            "room_choices": queries.ROOM_CHOICES, "page": f.page, "pages": min(pages, config.MAX_PAGE),
-            "qs": lambda **c: qs(request, **c), "now": datetime.now(timezone.utc),
-            "here": request.url.path + (f"?{request.url.query}" if request.url.query else ""),
+            sel = _preview_row(conn, sel_key) if sel_key else None
+            rows = res["rows"]
+            return page(request, "listings.html", conn, {
+                "f": f, "res": res, "opts": opts, "sorts": queries.SORTS, "section": f.cat,
+                "exit_choices": queries.EXIT_CHOICES, "lot_choices": queries.LOT_CHOICES,
+                "room_choices": queries.ROOM_CHOICES, "page": f.page,
+                "pages": min(max(1, -(-res["total"] // config.PAGE_SIZE)), config.MAX_PAGE),
+                "now": datetime.now(timezone.utc), "sel": sel, "close_url": qs(request, sel=None),
+                "request_panel": request.query_params.get("panel"), "nfilters": active_filter_count(f),
+                "nodetail_share": (sum(not r["has_details"] for r in rows) / len(rows)) if rows else 0})
+
+    @app.get("/g/{gkey}/preview", response_class=HTMLResponse)
+    def preview(request: Request, gkey: int, back: str = "/"):
+        """The list's side panel, loaded by app.js when a row is clicked (the row link is the fallback)."""
+        with db() as conn:
+            sel = _preview_row(conn, gkey)
+        if sel is None:
+            raise HTTPException(404)
+        return tpl.TemplateResponse(request, "_preview.html", {
+            "sel": sel, "here": _safe_next(back), "close_url": _safe_next(back),
             "statuses": config.STATUS_SUGGESTIONS})
+
+    @app.get("/count")
+    def count(request: Request):
+        """How many properties the drawer's filters match, for its "Arată N proprietăți" button."""
+        f = queries.Filters.parse(request.query_params)
+        with db() as conn:
+            return JSONResponse({"n": queries.count(conn, f)})
+
+    @app.get("/favorite", response_class=HTMLResponse)
+    def favorites(request: Request):
+        cat = queries._int(request.query_params.get("cat"), 0, queries.CAT_ID_MAX)
+        cat = cat if cat in config.SUBCATEGORIES else None
+        with db() as conn:
+            rows = queries.my_list(conn, cat)
+            return page(request, "favorites.html", conn, {"rows": rows, "cat": cat, "section": "fav"})
 
     def _group_url(gkey: int) -> str:
         return f"/p/{gkey}" if gkey > 0 else f"/a/{-gkey}"
@@ -178,18 +265,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                           for n in queries.photo_names_999(conn, g["id"])]
             ovr = queries.overrides(conn, ids)
             ev = queries.link_evidence(conn, ids)
-        now = datetime.now(timezone.utc)
-        by_ad = {}
-        for o in obs:
-            by_ad.setdefault(o["listing_id"], []).append((o["observed_at"], o["price_eur"]))
-        series = [{"name": f"#{a['id']}", "points": by_ad.get(a["id"], []), "end": a["removed_at"] or now}
-                  for a in ads[: config.MAX_CHART_SERIES]]
-        chart = charts.line_chart(series, step=True, x_end=now, title="Istoricul prețului")
-        colors = {a["id"]: charts.SERIES[i] for i, a in enumerate(ads[: config.MAX_CHART_SERIES])}
-        return tpl.TemplateResponse(request, "property.html", {
-            "g": g, "ads": ads, "extra": extra, "obs": obs, "photos": photos, "overrides": ovr, "ev": ev,
-            "chart": chart, "colors": colors, "gkey": gkey, "group_url": _group_url(gkey),
-            "statuses": config.STATUS_SUGGESTIONS, "msg": request.query_params.get("msg")})
+            now = datetime.now(timezone.utc)
+            by_ad = {}
+            for o in obs:
+                by_ad.setdefault(o["listing_id"], []).append((o["observed_at"], o["price_eur"]))
+            series = [{"name": f"#{a['id']}", "points": by_ad.get(a["id"], []), "end": a["removed_at"] or now}
+                      for a in ads[: config.MAX_CHART_SERIES]]
+            peer = queries.peer_medians(conn, g)
+            chart = charts.line_chart(series, step=True, x_end=now, title="Istoricul prețului",
+                                      size=charts.SIDE_SIZE)
+            colors = {a["id"]: charts.SERIES[i] for i, a in enumerate(ads[: config.MAX_CHART_SERIES])}
+            # A flat line says nothing; the design shows "no price change yet" until an ask moves or a
+            # second ad of the property asks a different price.
+            price_changed = len({o["price_eur"] for o in obs if o["price_eur"] is not None}) > 1
+            return page(request, "property.html", conn, {
+                "g": g, "ads": ads, "extra": extra, "obs": obs, "photos": photos, "overrides": ovr, "ev": ev,
+                "chart": chart, "colors": colors, "gkey": gkey, "group_url": _group_url(gkey), "peer": peer,
+                "price_changed": price_changed, "section": g["subcategory_id"],
+                "msg": request.query_params.get("msg")})
 
     def _back(gkey: int, msg: str) -> RedirectResponse:
         return RedirectResponse(f"{_group_url(gkey)}?{urlencode({'msg': msg})}", status_code=303)
@@ -201,10 +294,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return ids
 
     @app.post("/g/{gkey}/mark")
-    def mark(gkey: int, favorite: str = Form(""), status: str = Form(""), note: str = Form("")):
+    def mark(gkey: int, favorite: str = Form(""), status: str = Form(""), note: str = Form(""),
+             back: str = Form("")):
         with db() as conn:
             ids = _group_ids(conn, gkey)
             queries.save_mark(conn, ids, favorite == "1", status, note)
+        if back:     # the list's preview panel: stay on the list, on this row
+            return RedirectResponse(_safe_next(back) + f"#g{gkey}", status_code=303)
         return _back(gkey, "Salvat.")
 
     @app.post("/g/{gkey}/quick")
@@ -250,26 +346,52 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/trends", response_class=HTMLResponse)
     def trends(request: Request):
         f = queries.Filters.parse(request.query_params)
+        metric = request.query_params.get("metric")
+        metric = metric if metric in ("unit", "price", "n") else "unit"
+        show_all = request.query_params.get("all") == "1"
         with db() as conn:
             if "cat" not in request.query_params:
                 f.cat = queries.busiest_category(conn)
             picked = len(f.region) + len(f.locality) + len(f.sector)
             series = queries.trend_series(f)
             data = queries.trend(conn, f.cat, series, f.lots)
+            whole = queries.trend(conn, f.cat, [("all", "true", [])], f.lots)["all"]
             table = queries.locality_table(conn, f.cat, f.lots)
             opts = {"tree": queries.location_tree(conn, f.cat)}
-        unit = "ar" if f.cat == config.LAND else "m²"
-        mk = lambda key: [{"name": k, "points": [(r["month"], r[key]) for r in rows
-                                                  if r["n"] >= config.TREND_MIN_SAMPLE]} for k, rows in data.items()]
-        mlabel = lambda t: t.strftime("%m.%Y")
-        return tpl.TemplateResponse(request, "trends.html", {
-            "f": f, "cat": f.cat, "opts": opts, "data": data, "table": table, "unit": unit,
-            "picked": picked, "dropped": max(0, picked - config.TREND_MAX_SERIES),
-            "chart_price": charts.line_chart(mk("median_eur"), x_label=mlabel, title="Preț median"),
-            "chart_unit": charts.line_chart(mk("median_unit"), x_label=mlabel, title=f"€/{unit} median"),
-            "min_n": config.TREND_MIN_SAMPLE, "max_series": config.TREND_MAX_SERIES,
-            "series_colors": charts.SERIES, "tree_cascade": False, "lot_choices": queries.LOT_CHOICES,
-            "tree_title": f"Compară (bifează până la {config.TREND_MAX_SERIES})"})
+            unit = "ar" if f.cat == config.LAND else "m²"
+            key = {"unit": "median_unit", "price": "median_eur", "n": "n"}[metric]
+            fmt = {"unit": lambda v: f"{v:,.0f}".replace(",", " "), "price": charts.eur,
+                   "n": lambda v: f"{v:,.0f}".replace(",", " ")}[metric]
+            lines = [{"name": k, "points": [(r["month"], r[key]) for r in rows if r["n"] >= config.TREND_MIN_SAMPLE]}
+                     for k, rows in data.items()]
+            month_ro = lambda t: MONTHS_RO[t.month - 1][:3] + "." + (f" {t.year}" if t.month == 1 else "")
+            # Chips for what is compared now, each with a link that drops it (the rest stay).
+            picked_series = []
+            qp = request.query_params
+            for idx, (label, _sql, _p) in enumerate(series if picked else []):
+                kind, val = (("region", f.region[idx]) if idx < len(f.region) else
+                             ("locality", f.locality[idx - len(f.region)])
+                             if idx < len(f.region) + len(f.locality) else
+                             ("sector", f.sector[idx - len(f.region) - len(f.locality)]))
+                items = [(k, v) for k, v in qp.multi_items() if not (k == kind and v == val)]
+                picked_series.append({"label": label, "color": charts.SERIES[idx], "dash": charts.DASHES[idx],
+                                      "remove": "?" + urlencode(items)})
+            ranked = [t for t in table if t["med_unit"] and t["n"] >= config.TREND_MIN_SAMPLE]
+            bars = sorted(ranked[: config.TREND_TOP_LOCALITIES], key=lambda t: -t["med_unit"])
+            return page(request, "trends.html", conn, {
+                "f": f, "cat": f.cat, "opts": opts, "data": data, "unit": unit, "metric": metric,
+                "table": table if show_all else table[: config.TREND_TOP_LOCALITIES], "show_all": show_all,
+                "table_more": len(table) > config.TREND_TOP_LOCALITIES, "top_n": config.TREND_TOP_LOCALITIES,
+                "kpi": whole[-1] if whole else None, "bars": bars,
+                # months that can carry a point: below TREND_MIN_SAMPLE a month's median is not drawn
+                "months": sum(r["n"] >= config.TREND_MIN_SAMPLE for r in whole),
+                "picked": picked, "dropped": max(0, picked - config.TREND_MAX_SERIES),
+                "picked_series": picked_series, "section": "trends",
+                "chart": charts.line_chart(lines, x_label=month_ro, fmt=fmt, end_labels=True,
+                                           title="Evoluția prețului median"),
+                "min_n": config.TREND_MIN_SAMPLE, "max_series": config.TREND_MAX_SERIES,
+                "tree_cascade": False, "lot_choices": queries.LOT_CHOICES,
+                "tree_title": f"Compară (bifează până la {config.TREND_MAX_SERIES})"})
 
     store = {}
 

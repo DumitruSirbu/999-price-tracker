@@ -563,3 +563,55 @@ def locality_table(conn, cat: int, lots: list[str] = ()) -> list[dict]:
            LEFT JOIN m c ON c.region IS NOT DISTINCT FROM a.region AND c.locality IS NOT DISTINCT FROM a.locality AND c.month = (cur.mo - interval '12 months')::date
            WHERE a.month = cur.mo
            ORDER BY a.n DESC, a.locality""", [cat, config.OFFER_SALE, *lparams]).fetchall()
+
+
+# ---------- redesign (2026-12-06): sidebar counts, my list, comparison, live count ----------
+
+def nav_counts(conn) -> dict:
+    """Sidebar: properties on the market per category (same scope as an unfiltered list), plus my list."""
+    rows = conn.execute(
+        """SELECT subcategory_id AS c, count(*) AS n FROM dash_group
+           WHERE n_active > 0 AND in_scope IS NOT FALSE AND offer_type_id = %s GROUP BY 1""",
+        (config.OFFER_SALE,)).fetchall()
+    out = {r["c"]: r["n"] for r in rows}
+    out["mine"] = conn.execute(
+        "SELECT count(*) AS n FROM dash_group WHERE favorite OR mark_status IS NOT NULL").fetchone()["n"]
+    return out
+
+
+def count(conn, f: Filters) -> int:
+    sql, params = _join(f.where())
+    return conn.execute(f"SELECT count(*) AS n FROM dash_group WHERE {sql}", params).fetchone()["n"]
+
+
+def my_list(conn, cat: int | None) -> list[dict]:
+    """Favourites board: every property starred OR given a status (a rejected one is rarely starred, and must
+    not vanish from the board), retracted ones included. Bounded by MY_LIST_MAX."""
+    cond, params = "(favorite OR mark_status IS NOT NULL)", []
+    if cat is not None:
+        cond += " AND subcategory_id = %s"; params.append(cat)
+    rows = conn.execute(f"SELECT * FROM dash_group WHERE {cond} ORDER BY group_first_seen_at DESC, gkey "
+                        f"LIMIT %s", params + [config.MY_LIST_MAX]).fetchall()
+    covers = covers_for(conn, [r["cover_listing_id"] for r in rows])
+    for r in rows:
+        r["cover"] = covers.get(r["cover_listing_id"])
+    return rows
+
+
+def peer_medians(conn, g: dict) -> dict | None:
+    """'Compared with the others in <locality>': median ask and median EUR per unit of the same category's
+    properties on the market in the same locality (land: same purpose), this one excluded. None when fewer
+    than config.PEER_MIN_SAMPLE peers, because a median of 2 is noise."""
+    if not g.get("locality"):
+        return None
+    lots = [g["lot_type"] or "unknown"] if g["subcategory_id"] == config.LAND else []
+    lsql, lparams = lot_cond(lots)
+    r = conn.execute(
+        f"""SELECT count(*) AS n,
+                   percentile_cont(0.5) WITHIN GROUP (ORDER BY price_eur) AS med,
+                   percentile_cont(0.5) WITHIN GROUP (ORDER BY eur_per_unit) AS med_unit
+            FROM dash_group WHERE subcategory_id = %s AND offer_type_id = %s AND n_active > 0
+              AND in_scope IS NOT FALSE AND region IS NOT DISTINCT FROM %s AND locality = %s
+              AND gkey <> %s AND price_eur IS NOT NULL AND {lsql}""",
+        [g["subcategory_id"], config.OFFER_SALE, g["region"], g["locality"], g["gkey"], *lparams]).fetchone()
+    return r if r and r["n"] >= config.PEER_MIN_SAMPLE else None

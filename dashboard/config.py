@@ -30,6 +30,16 @@ STATUS_MAX_LEN = 40
 NOTE_MAX_LEN = 4000
 QUERY_MAX_LEN = 200
 
+# Favourites board: most properties shown (count). Far more than one person marks; bounds the page.
+MY_LIST_MAX = 500
+# "Compared with <locality>" on a property page needs at least this many other properties there (count).
+PEER_MIN_SAMPLE = 5
+# Localities in the trends bar chart and in the table before "Toate localitățile" (count).
+TREND_TOP_LOCALITIES = 10
+# Login without "Ține-mă conectat": the cookie dies with the browser, and the server stops honouring it after
+# this long (hours) even if the browser is never closed. One working day.
+SESSION_SHORT_HOURS = 12
+
 # "Nou" / "Repostat" badges show for this long after the event (days). A week matches checking a few times a week.
 BADGE_DAYS = 7
 
@@ -42,6 +52,10 @@ SUBCATEGORIES = {1404: "Apartamente", 1406: "Case", 1407: "Terenuri"}
 LAND = 1407
 OFFER_SALE = 776           # "Vând"; the scraper tracks only this since the first run
 STATUS_SUGGESTIONS = ("de văzut", "sunat", "văzut", "interesant", "respins")
+# How each status looks (redesign): label, icon name (templates/_icons.html), css class.
+STATUS_UI = {"de văzut": ("De văzut", "eye", "st-see"), "sunat": ("Sunat", "phone", "st-called"),
+             "văzut": ("Văzut", "check", "st-seen"), "interesant": ("Interesant", "heart", "st-int"),
+             "respins": ("Respins", "ban", "st-rej")}
 AD_URL = "https://999.md/ro/{id}"   # link only; the dashboard itself never requests 999.md
 
 

@@ -1,31 +1,23 @@
+{% from "_icons.html" import i, status_select, star_button %}
 {% set unit = 'ar' if r.subcategory_id == LAND else 'm²' %}
-<a class="card{% if not r.is_active %} gone{% endif %}" href="{{ '/p/%d' % r.gkey if r.gkey > 0 else '/a/%d' % r.id }}">
-  <div class="thumb">
-    {% if r.cover %}<img loading="lazy" src="/photo/{{ r.cover }}" alt="">{% else %}<span class="nophoto">fără foto încă</span>{% endif %}
-    {% if r.favorite %}<span class="fav">★</span>{% endif %}
-    {% if r.badge == 'new' %}<span class="badge-new corner">NOU</span>{% elif r.badge == 'repost' %}<span class="badge-repost corner">REPOSTAT</span>{% endif %}
-    {% if r.n_ads > 1 %}<span class="badge">{{ r.n_ads }} anunțuri</span>{% endif %}
-  </div>
+{% set url = '/p/%d' % r.gkey if r.gkey > 0 else '/a/%d' % r.id %}
+<article class="card{% if not r.is_active %} gone{% endif %}" id="g{{ r.gkey }}">
+  <a class="thumb" href="{{ url }}">
+    {% if r.cover %}<img loading="lazy" src="/photo/{{ r.cover }}" alt="">{% else %}<span class="nophoto">{{ i('camera', 24) }}<span>fără foto încă</span></span>{% endif %}
+    <span class="badges">
+      {% if r.badge == 'new' %}<span class="tag new">Nou</span>{% elif r.badge == 'repost' %}<span class="tag repost">Repostat</span>{% endif %}
+      {% if r.n_ads > 1 %}<span class="tag dark">{{ r.n_ads }} anunțuri</span>{% endif %}
+      {% if r.exit_status == 'probably_sold' %}<span class="tag sold">PROBABIL VÂNDUT</span>{% elif not r.is_active %}<span class="tag gone">Retras</span>{% endif %}
+    </span>
+  </a>
+  {{ star_button(r.gkey, r.favorite, here, 'onphoto') }}
   <div class="body">
-    <div class="price">{{ r.price_eur|eur }}
-      {% if r.drop_frac and r.drop_frac >= 0.01 %}<span class="drop" title="față de cel mai mare preț cerut: {{ r.max_eur|eur }}">▼ {{ (r.drop_frac*100)|round|int }}%</span>{% endif %}
-    </div>
-    <div class="muted">
-      {% if r.eur_per_unit %}{{ r.eur_per_unit|num }} €/{{ unit }} · {% endif %}
-      {% if r.rooms %}{{ r.rooms }} cam. · {% endif %}
-      {% if r.area_m2 %}{{ r.area_m2|num }} m² · {% endif %}
-      {% if r.land_area_ar %}{{ r.land_area_ar|num(1) }} ar · {% endif %}
-      {% if r.floor %}et. {{ r.floor }}{% if r.floors_total %}/{{ r.floors_total }}{% endif %}{% endif %}
-    </div>
-    <div class="title">{{ r.title or '' }}</div>
-    <div class="muted small">{{ r.locality or r.region or '?' }}{% if r.sector %}, {{ r.sector }}{% endif %}
-      {% if r.dist_km is not none %} · {{ r.dist_km|num(1) }} km{% endif %}
-      · din {{ r.group_first_seen_at|date }}
-      {% if not r.has_details %} · <span class="pending">detalii în așteptare</span>{% endif %}
-      {% if r.mark_status %} · <b>{{ r.mark_status }}</b>{% endif %}
-      {% if not r.is_active %} · <b>retras</b>{% endif %}
-      {% if r.days_on_market is not none %} · {% include "_dom.html" %} zile{% endif %}
-      {% include "_exit.html" %}
-    </div>
+    <div class="pricerow"><a class="price" href="{{ url }}">{{ r.price_eur|eur }}</a>
+      {% if r.eur_per_unit %}<span class="unitp">{{ r.eur_per_unit|num }} €/{{ unit }}</span>{% endif %}</div>
+    {% if r.drop_frac and r.drop_frac >= 0.01 %}<span class="drop" title="față de cel mai mare preț cerut: {{ r.max_eur|eur }}">▼ {{ (r.drop_frac*100)|round|int }}% față de {{ r.max_eur|eur }}</span>{% endif %}
+    <a class="loc" href="{{ url }}" title="{{ r.title or '' }}">{{ r.locality or r.region or '?' }}{% if r.sector %}, {{ r.sector }}{% endif %}</a>
+    <div class="muted">{% include "_type.html" %}{% if r.rooms %} · {{ r.rooms }} cam.{% endif %}{% if r.area_m2 %} · {{ r.area_m2|num }} m²{% endif %}{% if r.land_area_ar %} · {{ r.land_area_ar|num }} ari{% endif %}{% if r.floor %} · et. {{ r.floor }}{% if r.floors_total %}/{{ r.floors_total }}{% endif %}{% endif %}</div>
+    <div class="muted small">{% if r.dist_km is not none %}{% if r.in_scope is none %}<span class="unconf" title="Raza de 25 km nu e confirmată încă">{{ r.dist_km|num(1) }} ?</span>{% else %}{{ r.dist_km|num(1) }}{% endif %} km de centru · {% endif %}{% include "_dom.html" %} zile{% if not r.has_details %} · <span class="nodet">fără detalii</span>{% endif %}</div>
+    {{ status_select(r.gkey, r.mark_status, here, statuses, STATUS_UI) }}
   </div>
-</a>
+</article>

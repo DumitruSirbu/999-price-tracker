@@ -1,53 +1,47 @@
+{% from "_icons.html" import i, status_select, star_button %}
 {% set land = f.cat == LAND %}
-{% if res.rows %}
+{% set apt = f.cat == 1404 %}
+<div class="tablewrap">
 <table class="list">
   <thead><tr>
-    <th title="Click pe ☆ ca să marchezi ca favorit (se salvează imediat)">★</th><th></th><th>Preț</th><th>€/{{ 'ar' if land else 'm²' }}</th>
-    {% if f.cat == 1404 %}<th>Cam.</th>{% endif %}
-    {% if not land %}<th>m²</th>{% endif %}{% if f.cat != 1404 %}<th>ari</th>{% endif %}
-    {% if f.cat == 1404 %}<th>Etaj</th>{% endif %}
-    <th>Localitate</th><th>km</th><th>Din</th><th title="Zile pe piață (de la publicarea pe 999 până la ultima zi văzut)">Zile</th><th title="Statusul tău pentru acest obiect; alegerea se salvează imediat">Status ⓘ</th><th>Notă</th>
+    <th class="c-star"><span class="sr">Favorit</span></th><th class="c-thumb"><span class="sr">Poză</span></th>
+    <th>Localitate și tip</th><th class="num">Preț</th><th class="num">€/{{ 'ar' if land else 'm²' }}</th>
+    {% if apt %}<th class="num">Camere</th>{% endif %}
+    {% if not land %}<th class="num">m²</th>{% endif %}
+    {% if apt %}<th class="num">Etaj</th>{% else %}<th class="num">Ari</th>{% endif %}
+    <th class="num" title="Distanța de la centrul Chișinăului; „?” = raza de 25 km nu e confirmată încă">Km{% if land or apt %} centru{% endif %}</th>
+    <th class="num" title="Zile pe piață (de la publicarea pe 999 până la ultima zi văzut)">Zile</th>
+    <th class="c-status">Status</th><th class="c-note"><span class="sr">Notă</span></th>
   </tr></thead>
   <tbody>
   {% for r in res.rows %}
   {% set url = '/p/%d' % r.gkey if r.gkey > 0 else '/a/%d' % r.id %}
-  <tr id="g{{ r.gkey }}" class="{% if not r.is_active %}gone{% endif %}">
-    <td>
-      <form method="post" action="/g/{{ r.gkey }}/quick">
-        <input type="hidden" name="back" value="{{ here }}">
-        <input type="hidden" name="favorite" value="{{ '0' if r.favorite else '1' }}">
-        <button class="star{% if r.favorite %} on{% endif %}" type="submit" title="{{ 'Scoate din favorite' if r.favorite else 'Adaugă la favorite' }}">{{ '★' if r.favorite else '☆' }}</button>
-      </form>
+  <tr id="g{{ r.gkey }}" class="{% if not r.is_active %}gone{% endif %}{% if sel and sel.gkey == r.gkey %} sel{% endif %}" data-gkey="{{ r.gkey }}">
+    <td class="c-star">{{ star_button(r.gkey, r.favorite, here) }}</td>
+    <td class="c-thumb"><a href="{{ url }}" data-preview tabindex="-1">{% if r.cover %}<img loading="lazy" src="/photo/{{ r.cover }}" alt="">{% else %}<span class="noimg" title="Poze nedescărcate încă">{{ i('camera', 18) }}</span>{% endif %}</a></td>
+    <td class="c-loc">
+      <a class="loc" href="{{ url }}" data-preview title="{{ r.title or '' }}">{{ r.locality or r.region or '?' }}{% if r.sector %}, {{ r.sector }}{% endif %}</a>
+      <div class="type">{% include "_type.html" %}
+        {% if r.badge == 'new' %}<span class="tag new">Nou</span>{% elif r.badge == 'repost' %}<span class="tag repost" title="Republicat pe {{ r.reposted_at|date }}">Repostat</span>{% endif %}
+        {% if not r.has_details %}<span class="nodet" title="Detaliile nu sunt descărcate încă">{{ i('clock', 14) }} fără detalii</span>{% endif %}
+        {% if not r.is_active and r.exit_status != 'probably_sold' %}<span class="tag gone">Retras</span>{% endif %}
+      </div>
     </td>
-    <td class="tiny"><a href="{{ url }}">{% if r.cover %}<img loading="lazy" src="/photo/{{ r.cover }}" alt="">{% else %}<span class="noimg" title="Poze nedescărcate încă">▢</span>{% endif %}</a></td>
-    <td class="num"><a href="{{ url }}"><b>{{ r.price_eur|eur }}</b></a>
-      {% if r.drop_frac and r.drop_frac >= 0.01 %}<br><span class="drop">▼ {{ (r.drop_frac*100)|round|int }}%</span>{% endif %}
-      {% if r.n_ads > 1 %}<br><span class="small muted">{{ r.n_ads }} anunțuri</span>{% endif %}
-      {% if r.badge == 'new' %}<br><span class="badge-new">NOU</span>{% elif r.badge == 'repost' %}<br><span class="badge-repost" title="Republicat pe {{ r.reposted_at|date }}">REPOSTAT</span>{% endif %}
+    <td class="num c-price"><b>{{ r.price_eur|eur }}</b>
+      {% if r.drop_frac and r.drop_frac >= 0.01 %}<span class="drop" title="față de cel mai mare preț cerut: {{ r.max_eur|eur }}">▼ {{ (r.drop_frac*100)|round|int }}%</span>{% endif %}
+      {% if r.n_ads > 1 %}<span class="sub">{{ r.n_ads }} anunțuri</span>{% endif %}
       {% include "_exit.html" %}</td>
     <td class="num">{{ r.eur_per_unit|num }}</td>
-    {% if f.cat == 1404 %}<td class="num">{{ r.rooms or '–' }}</td>{% endif %}
-    {% if not land %}<td class="num">{{ r.area_m2|num }}</td>{% endif %}{% if f.cat != 1404 %}<td class="num">{{ r.land_area_ar|num(1) }}</td>{% endif %}
-    {% if f.cat == 1404 %}<td class="num">{% if r.floor %}{{ r.floor }}{% if r.floors_total %}/{{ r.floors_total }}{% endif %}{% else %}–{% endif %}</td>{% endif %}
-    <td><a href="{{ url }}">{{ r.locality or r.region or '?' }}{% if r.sector %}, {{ r.sector }}{% endif %}</a>
-      <br><span class="small muted ellipsis">{{ r.title or '' }}</span></td>
-    <td class="num">{{ r.dist_km|num(1) }}{% if r.in_scope is none %}<span class="pending" title="Raza de 25 km nu e confirmată încă"> ?</span>{% endif %}</td>
-    <td class="small">{{ r.group_first_seen_at|date }}{% if not r.has_details %}<br><span class="pending">fără detalii</span>{% endif %}</td>
-    <td class="num small">{% include "_dom.html" %}</td>
-    <td>
-      <form method="post" action="/g/{{ r.gkey }}/quick" class="statusform">
-        <input type="hidden" name="back" value="{{ here }}">
-        <select name="status" onchange="this.form.submit()">
-          <option value=""{% if not r.mark_status %} selected{% endif %}>—</option>
-          {% for st in statuses %}<option{% if st == r.mark_status %} selected{% endif %}>{{ st }}</option>{% endfor %}
-          {% if r.mark_status and r.mark_status not in statuses %}<option selected>{{ r.mark_status }}</option>{% endif %}
-        </select>
-        <noscript><button type="submit">OK</button></noscript>
-      </form>
-    </td>
-    <td class="small"><a href="{{ url }}#notes" title="{{ r.mark_note or 'Adaugă o notă' }}">{{ (r.mark_note[:40] ~ ('…' if r.mark_note|length > 40 else '')) if r.mark_note else '+ notă' }}</a></td>
+    {% if apt %}<td class="num">{{ r.rooms or '–' }}</td>{% endif %}
+    {% if not land %}<td class="num">{{ r.area_m2|num }}</td>{% endif %}
+    {% if apt %}<td class="num">{% if r.floor %}{{ r.floor }}{% if r.floors_total %}/{{ r.floors_total }}{% endif %}{% else %}–{% endif %}</td>
+    {% else %}<td class="num">{{ r.land_area_ar|num(1) if r.land_area_ar and r.land_area_ar % 1 else r.land_area_ar|num }}</td>{% endif %}
+    <td class="num">{% if r.in_scope is none %}<span class="unconf" title="Raza de 25 km nu e confirmată încă">{{ r.dist_km|num(1) }} ?</span>{% else %}{{ r.dist_km|num(1) }}{% endif %}</td>
+    <td class="num">{% include "_dom.html" %}</td>
+    <td class="c-status">{{ status_select(r.gkey, r.mark_status, here, statuses, STATUS_UI) }}</td>
+    <td class="c-note"><a class="iconbtn{% if r.mark_note %} has{% endif %}" href="{{ url }}#notes" title="{{ r.mark_note or 'Adaugă o notă' }}" aria-label="{{ 'Notă: ' ~ r.mark_note if r.mark_note else 'Adaugă o notă' }}">{{ i('note') }}</a></td>
   </tr>
   {% endfor %}
   </tbody>
 </table>
-{% else %}<p>Nimic nu corespunde filtrelor.</p>{% endif %}
+</div>

@@ -55,3 +55,20 @@ a second language and build chain for one user. Streamlit: awkward URL state, re
 0.1–0.25 s, trends page ~2 s with 13 months of history. A first version of `dash_group` took 18 s (planner
 nested-loop on a misestimate); the GROUP BY + PK-join shape fixed it. If trends gets slow as history grows,
 materialize `dash_group_month`.
+
+- **Redesign** (added 2026-12-06, Dima's design "999 tracker: redesign", 15 screens). Same server-rendered app, new
+  look: left sidebar with counts per category (bottom bar on a phone), tabs Toate / Noi 24h / Noi 7 zile /
+  Repostate 7 zile / Dispărute sub 30 zile, a filter drawer (one GET form; pills open it at their section, a live
+  "Arată N proprietăți" count from `/count`), a side preview of the clicked row (`/g/<gkey>/preview`), status as
+  five coloured options everywhere (free-text statuses saved earlier still show and stay selectable), a
+  favourites board by status (`/favorite`: starred OR given a status, so a rejected, unstarred property is not
+  lost), and on the property page a comparison with the median of the same locality (at least 5 others, itself
+  excluded). Roboto is served from `dashboard/static/fonts` (no request leaves the server).
+  - JavaScript is a thin layer (`static/app.js`): marks save in place with an undo toast, rows open the preview.
+    Without it every control still works as a plain form or link.
+  - Login: "Ține-mă conectat" keeps the 30-day cookie; without it the cookie ends with the browser and the
+    server stops honouring it after 12 h (`SESSION_SHORT_HOURS`). Before, every login got 30 days.
+  - Price charts: the y-axis spans at least 10% of the price, so a 1 € change does not read as a crash. The
+    property chart appears only once a price actually changed; trends draw a line only from the second month
+    with enough properties, and say so until then.
+  - Numbers use the decimal comma (12,8 km), as in the design and in Romanian.

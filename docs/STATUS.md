@@ -30,6 +30,10 @@ _Last updated: 2026-12-06_
 - Phones inside free text (title, body, street, login, features) are masked as [tel] at ingest;
   `tracker scrub-phones` masks rows stored earlier (found by the dashboard thread, 2026-12-06).
 
+- Dashboard redesign (Dima's design, 2026-12-06): sidebar, tabs, filter drawer with live count, row preview,
+  coloured statuses, favourites board by status, locality comparison, trends KPIs. Decision 0005 (Redesign).
+  Checked on fabricated demo data in a cloud sandbox (screenshots in the PR), not yet on Dima's real data.
+
 ## Next
 0. After a few nights: look at which `state` values gone ads get (owner-deleted vs hidden) and at the
    share of probably_sold that later turns reposted; tune 0004 thresholds.

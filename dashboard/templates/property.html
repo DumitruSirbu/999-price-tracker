@@ -1,97 +1,146 @@
 {% extends "base.html" %}
+{% from "_icons.html" import i, star_button %}
 {% block title %}{{ g.price_eur|eur }} · {{ g.locality or '' }} · 999 tracker{% endblock %}
+{% block bodyclass %}has-actionbar{% endblock %}
 {% block main %}
 {% set unit = 'ar' if g.subcategory_id == LAND else 'm²' %}
-<p><a href="/?cat={{ g.subcategory_id }}">← {{ SUBCATEGORIES.get(g.subcategory_id, 'Listă') }}</a></p>
+{% set catname = SUBCATEGORIES.get(g.subcategory_id, 'Listă') %}
+<a class="back" href="/?cat={{ g.subcategory_id }}">{{ i('left', 18) }} Înapoi la {{ catname|lower }}</a>
+<header class="prophead">
+  <h1>{{ g.title or 'Fără titlu' }}
+    {% if g.is_new %}<span class="tag new">Nou din {{ g.group_first_seen_at|date }}</span>{% endif %}
+    {% if g.reposted_at %}<span class="tag repost">{{ i('repost', 14) }} Repostat {{ g.reposted_at|date }}</span>{% endif %}
+    {% if not g.is_active and g.exit_status != 'probably_sold' %}<span class="tag gone">Retras</span>{% endif %}
+    {% set r = g %}{% include "_exit.html" %}
+  </h1>
+  <p class="addr">{{ i('pin', 18) }} {{ g.street or '' }}{% if extra.house_no %} {{ extra.house_no }}{% endif %}{% if g.street %}, {% endif %}{{ g.locality or '?' }}{% if g.sector %}, {{ g.sector }}{% endif %}{% if g.region and g.region != g.locality %}, {{ g.region }}{% endif %}
+    {% if g.lat %} · <a href="https://www.openstreetmap.org/?mlat={{ g.lat }}&amp;mlon={{ g.lon }}#map=17/{{ g.lat }}/{{ g.lon }}" target="_blank" rel="noopener">Vezi pe hartă</a>{% if g.geo_source != 'pin' %} <span class="muted small">(aproximativ)</span>{% endif %}{% endif %}</p>
+</header>
 {% if msg %}<p class="flash">{{ msg }}</p>{% endif %}
-<h1>{{ g.title or 'Fără titlu' }}</h1>
-<p class="headline"><b>{{ g.price_eur|eur }}</b>
-  {% if g.eur_per_unit %} · {{ g.eur_per_unit|num }} €/{{ unit }}{% endif %}
-  {% if g.drop_frac and g.drop_frac >= 0.01 %} · <span class="drop">▼ {{ (g.drop_frac*100)|round|int }}% față de {{ g.max_eur|eur }}</span>{% endif %}
-  {% if g.first_eur and g.price_eur and g.price_eur > g.first_eur %} · <span>▲ de la {{ g.first_eur|eur }}</span>{% endif %}
-  · {{ g.locality or g.region or '?' }}{% if g.sector %}, {{ g.sector }}{% endif %}
-  {% if not g.is_active %} · <b>retras</b>{% endif %}
-  {% if g.is_new %} · <span class="badge-new">NOU</span> din {{ g.group_first_seen_at|date }}{% endif %}
-  {% if g.reposted_at %} · <span class="badge-repost">REPOSTAT</span> {{ g.reposted_at|date }}{% endif %}
-  {% set r = g %}{% include "_exit.html" %}
-</p>
 
-{% if photos %}{% include "_gallery.html" %}
-{% else %}<p class="muted">Nu sunt poze încă (detaliile anunțului nu sunt descărcate). Le vezi pe 999.md, linkul e mai jos.</p>{% endif %}
+<div class="propgrid">
+<div class="pmain">
+  {% if photos %}{% include "_gallery.html" %}
+  {% else %}<div class="box empty small">{{ i('camera', 24) }}<p>Nu sunt poze încă (detaliile anunțului nu sunt descărcate). Le vezi pe 999.md.</p></div>{% endif %}
 
-<div class="two">
-<section>
-  <h2>Istoricul prețului (€)</h2>
-  {{ chart|safe }}
-  {% if ads|length > 1 %}<p class="legend">{% for a in ads %}{% if a.id in colors %}<span><i style="background:{{ colors[a.id] }}"></i>#{{ a.id }}</span>{% endif %}{% endfor %}</p>{% endif %}
-  <details><summary>Tabel ({{ obs|length }} observații)</summary>
-  <table><tr><th>Data</th><th>Anunț</th><th>Preț</th><th>€</th><th>Sursa</th></tr>
-  {% for o in obs %}<tr><td>{{ o.observed_at|date }}</td><td>#{{ o.listing_id }}</td><td>{{ o.price|num }} {{ o.currency or '' }}</td><td>{{ o.price_eur|eur }}</td><td>{{ o.source }}</td></tr>{% endfor %}
-  </table></details>
-  {% if extra.history_999 and extra.history_999|length > 1 %}
-  <details><summary>Istoricul de pe 999.md ({{ extra.history_999|length }})</summary>
-  <table><tr><th>Data</th><th>Preț</th><th>Δ</th></tr>
-  {% for h in extra.history_999 %}<tr><td>{{ h.date or '?' }}</td><td>{{ h.priceValue|num }} {{ (h.priceCurrency or '')|replace('UNIT_','') }}</td><td>{{ h.delta if h.delta is not none else '' }}</td></tr>{% endfor %}
-  </table></details>
+  <section class="box">
+    <h2>Detalii</h2>
+    <dl class="facts four">
+      {% if g.area_m2 %}<div><dt>Suprafață</dt><dd>{{ g.area_m2|num }} m²</dd></div>{% endif %}
+      {% if g.land_area_ar %}<div><dt>Teren</dt><dd>{{ g.land_area_ar|num(2) if g.land_area_ar % 1 else g.land_area_ar|num }} ari</dd></div>{% endif %}
+      {% if g.rooms %}<div><dt>Camere</dt><dd>{{ g.rooms }}</dd></div>{% endif %}
+      {% if g.floor %}<div><dt>Etaj</dt><dd>{{ g.floor }}{% if g.floors_total %} din {{ g.floors_total }}{% endif %}</dd></div>{% endif %}
+      {% if g.condition %}<div><dt>Stare</dt><dd>{{ g.condition }}</dd></div>{% endif %}
+      {% if g.author_type %}<div><dt>Autor</dt><dd>{{ g.author_type }}</dd></div>{% endif %}
+      {% if g.housing_type %}<div><dt>Fond locativ</dt><dd>{{ g.housing_type }}</dd></div>{% endif %}
+      {% if g.subcategory_id == LAND %}<div><dt>Tip teren</dt><dd>{{ LOT_TYPE_RO.get(g.lot_type, 'Nedeterminat') }}</dd></div>{% endif %}
+      {% if g.dist_km is not none %}<div><dt>De la centru</dt><dd>{{ g.dist_km|num(1) }} km{% if g.dist_center_km is none %} <span class="muted small">(centrul satului)</span>{% endif %}</dd></div>{% endif %}
+      <div><dt>Pe piață din</dt><dd>{{ (g.group_first_posted_at or g.group_first_seen_at)|date }}</dd></div>
+      {% if g.days_on_market is not none %}<div><dt>Zile pe piață</dt><dd>{% set r = g %}{% include "_dom.html" %}{% if not g.days_reliable %} <span class="muted small">(aprox.)</span>{% endif %}</dd></div>{% endif %}
+      <div><dt>Anunțuri</dt><dd>{{ g.n_active }} {{ 'activ' if g.n_active == 1 else 'active' }}{% if g.n_ads > g.n_active %} <span class="muted small">din {{ g.n_ads }}</span>{% endif %}</dd></div>
+    </dl>
+    {% if not g.has_details %}<p class="pending small">Detaliile acestui anunț nu sunt descărcate încă.</p>{% endif %}
+  </section>
+
+  {% if extra.body_ro or extra.body_ru %}
+  <section class="box"><h2>Descriere</h2><div class="bodytext">{{ extra.body_ro or extra.body_ru }}</div></section>
   {% endif %}
-</section>
-<section>
-  <h2>Detalii</h2>
-  <table class="kv">
-    {% if g.rooms %}<tr><th>Camere</th><td>{{ g.rooms }}</td></tr>{% endif %}
-    {% if g.area_m2 %}<tr><th>Suprafață</th><td>{{ g.area_m2|num(1) }} m²</td></tr>{% endif %}
-    {% if g.land_area_ar %}<tr><th>Teren</th><td>{{ g.land_area_ar|num(2) }} ari</td></tr>{% endif %}
-    {% if g.floor %}<tr><th>Etaj</th><td>{{ g.floor }}{% if g.floors_total %} din {{ g.floors_total }}{% endif %}</td></tr>{% endif %}
-    {% if g.housing_type %}<tr><th>Fond locativ</th><td>{{ g.housing_type }}</td></tr>{% endif %}
-    {% if g.condition %}<tr><th>Stare</th><td>{{ g.condition }}</td></tr>{% endif %}
-    {% if g.author_type %}<tr><th>Autor</th><td>{{ g.author_type }}</td></tr>{% endif %}
-    <tr><th>Adresă</th><td>{{ g.street or '' }} {{ extra.house_no or '' }} {{ g.locality or '' }}{% if g.sector %}, {{ g.sector }}{% endif %}, {{ g.region or '' }}</td></tr>
-    {% if g.dist_km is not none %}<tr><th>De la centru</th><td>{{ g.dist_km|num(1) }} km {% if g.dist_center_km is none %}(centrul localității){% endif %}</td></tr>{% endif %}
-    {% if g.lat %}<tr><th>Hartă</th><td><a href="https://www.openstreetmap.org/?mlat={{ g.lat }}&amp;mlon={{ g.lon }}#map=17/{{ g.lat }}/{{ g.lon }}" target="_blank" rel="noopener">OpenStreetMap</a>{% if g.geo_source != 'pin' %} (aproximativ){% endif %}</td></tr>{% endif %}
-    <tr><th>Pe piață din</th><td>{{ (g.group_first_posted_at or g.group_first_seen_at)|date }}</td></tr>
-    {% if g.days_on_market is not none %}<tr><th>Zile pe piață</th><td>{% set r = g %}{% include "_dom.html" %}{% if not g.days_reliable %} (aprox.){% endif %}</td></tr>{% endif %}
-    {% if not g.has_details %}<tr><td colspan="2" class="pending">Detaliile acestui anunț nu sunt descărcate încă.</td></tr>{% endif %}
-  </table>
 
-  <h2 id="notes">Notițele mele</h2>
-  <form method="post" action="/g/{{ gkey }}/mark" class="mark">
-    <label><input type="checkbox" name="favorite" value="1"{% if g.favorite %} checked{% endif %}> ★ Favorit</label>
-    <label>Status <input name="status" list="statuses" maxlength="40" value="{{ g.mark_status or '' }}"></label>
-    <datalist id="statuses">{% for st in statuses %}<option value="{{ st }}">{% endfor %}</datalist>
-    <textarea name="note" rows="3" maxlength="4000" placeholder="Notă">{{ g.mark_note or '' }}</textarea>
-    <button type="submit">Salvează</button>
-  </form>
-</section>
+  <section class="box" id="ads">
+    <h2 class="split">Anunțuri grupate <span class="muted">{{ ads|length }}</span></h2>
+    <p class="muted">Grupate automat după poze comune și caracteristici. Corecțiile se aplică la următoarea rulare zilnică a scraperului.</p>
+    <ul class="adlist">
+    {% for a in ads %}
+      <li>
+        <div class="ad-id">{% if a.id in colors and ads|length > 1 %}<i class="dot" style="background:{{ colors[a.id] }}"></i>{% endif %}<a href="{{ AD_URL.format(id=a.id) }}" target="_blank" rel="noopener">#{{ a.id }} {{ i('external', 14) }}</a>
+          <span class="muted small">{{ a.author_type or '' }}</span></div>
+        <div class="ad-price"><b>{{ a.price_eur|eur }}</b>{% if a.currency and a.currency != 'EUR' %}<span class="muted small">{{ a.price|num }} {{ a.currency }}</span>{% endif %}</div>
+        <div><span class="tag {{ 'active' if a.is_active else 'gone' }}">{{ 'Activ' if a.is_active else 'Retras' }}</span></div>
+        <div class="muted small">Văzut {{ a.first_seen_at|date }}{% if (a.removed_at or a.last_seen_at)|date != a.first_seen_at|date %} – {{ (a.removed_at or a.last_seen_at)|date }}{% endif %}
+          {% if ev.get(a.id) %}{% set e = ev[a.id].evidence %}{% if not e.single %}<br>de ce: {% for k, v in e.items() if k != 'matched_with' %}{{ k }}{% if v is not sameas true %}: {{ v }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}{% if e.matched_with %} (cu #{{ e.matched_with }}){% endif %}{% endif %}{% endif %}</div>
+        <div class="ad-act">{% if ads|length > 1 %}<form method="post" action="/g/{{ gkey }}/split/{{ a.id }}"><button class="textbtn" type="submit">Nu e același obiect</button></form>{% endif %}</div>
+      </li>
+    {% endfor %}
+    </ul>
+    <form method="post" action="/g/{{ gkey }}/merge" class="mergeform">
+      <label class="flabel" for="merge-other">Adaugă un anunț la acest obiect</label>
+      <div class="row"><input id="merge-other" name="other" placeholder="ID sau link 999.md"><button type="submit" class="btn tonal">Unește</button></div>
+    </form>
+    {% if overrides %}
+    <h3>Corecțiile mele</h3>
+    <ul class="plain">{% for o in overrides %}<li>#{{ o.listing_a }} și #{{ o.listing_b }}: {{ 'același obiect' if o.same else 'niciodată împreună' }} <span class="muted small">({{ o.created_at|date }})</span>
+      <form class="inline" method="post" action="/g/{{ gkey }}/override/{{ o.listing_a }}/{{ o.listing_b }}/delete"><button class="textbtn" type="submit">șterge</button></form></li>{% endfor %}</ul>
+    {% endif %}
+  </section>
 </div>
 
-<h2>Anunțuri ({{ ads|length }})</h2>
-<p class="muted small">Grupate automat după poze comune și caracteristici. Corecțiile se aplică la următoarea rulare zilnică a scraperului.</p>
-<table class="ads">
-  <tr><th></th><th>Anunț</th><th>Preț</th><th>Văzut</th><th>Stare</th><th>De ce e grupat</th><th></th></tr>
-  {% for a in ads %}
-  <tr>
-    <td>{% if a.id in colors %}<i class="dot" style="background:{{ colors[a.id] }}"></i>{% endif %}</td>
-    <td><a href="{{ AD_URL.format(id=a.id) }}" target="_blank" rel="noopener">#{{ a.id }} ↗</a><br><span class="small muted">{{ a.author_type or '' }}</span></td>
-    <td>{{ a.price_eur|eur }}{% if a.currency and a.currency != 'EUR' %}<br><span class="small muted">{{ a.price|num }} {{ a.currency }}</span>{% endif %}</td>
-    <td class="small">{{ a.first_seen_at|date }} – {{ (a.removed_at or a.last_seen_at)|date }}</td>
-    <td class="small">{{ 'activ' if a.is_active else 'retras' }}</td>
-    <td class="small muted">{% if ev.get(a.id) %}{% set e = ev[a.id].evidence %}{% if e.single %}—{% else %}{% for k, v in e.items() if k != 'matched_with' %}{{ k }}{% if v is not sameas true %}: {{ v }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}{% if e.matched_with %} (cu #{{ e.matched_with }}){% endif %}{% endif %}{% endif %}</td>
-    <td>{% if ads|length > 1 %}<form method="post" action="/g/{{ gkey }}/split/{{ a.id }}"><button class="link" type="submit">Nu e același obiect</button></form>{% endif %}</td>
-  </tr>
-  {% endfor %}
-</table>
-<form method="post" action="/g/{{ gkey }}/merge" class="inline">
-  <label>Același obiect ca anunțul <input name="other" placeholder="ID sau link 999.md" size="28"></label>
-  <button type="submit">Unește</button>
-</form>
-{% if overrides %}
-<h3>Corecțiile mele</h3>
-<ul>{% for o in overrides %}<li>#{{ o.listing_a }} și #{{ o.listing_b }}: {{ 'același obiect' if o.same else 'niciodată împreună' }} ({{ o.created_at|date }})
-  <form class="inline" method="post" action="/g/{{ gkey }}/override/{{ o.listing_a }}/{{ o.listing_b }}/delete"><button class="link" type="submit">șterge</button></form></li>{% endfor %}</ul>
-{% endif %}
+<div class="pside">
+  <section class="box pricebox" id="notes">
+    <div class="pricetop">
+      <div><div class="bigprice">{{ g.price_eur|eur }}</div>
+        {% if g.eur_per_unit %}<div class="muted">{{ g.eur_per_unit|num }} €/{{ unit }}</div>{% endif %}
+        {% if g.drop_frac and g.drop_frac >= 0.01 %}<div class="drop">▼ {{ (g.drop_frac*100)|round|int }}% față de {{ g.max_eur|eur }}</div>{% endif %}
+        {% if g.first_eur and g.price_eur and g.price_eur > g.first_eur %}<div class="muted small">▲ de la {{ g.first_eur|eur }}</div>{% endif %}
+      </div>
+      {{ star_button(gkey, g.favorite, group_url) }}
+    </div>
+    <form method="post" action="/g/{{ gkey }}/mark" class="mark">
+      {% if g.favorite %}<input type="hidden" name="favorite" value="1">{% endif %}
+      <fieldset class="statusbtns"><legend class="flabel">Status</legend>
+        {% for st in statuses %}<label class="stbtn {{ STATUS_UI[st][2] }}"><input type="radio" name="status" value="{{ st }}"{% if st == g.mark_status %} checked{% endif %}>{{ i(STATUS_UI[st][1], 18) }}<span>{{ STATUS_UI[st][0] }}</span></label>{% endfor %}
+        {% if g.mark_status and g.mark_status not in statuses %}<label class="stbtn st-custom"><input type="radio" name="status" value="{{ g.mark_status }}" checked><span>{{ g.mark_status }}</span></label>{% endif %}
+        <label class="stbtn st-none"><input type="radio" name="status" value=""{% if not g.mark_status %} checked{% endif %}><span>Fără status</span></label>
+      </fieldset>
+      <label class="flabel" for="note">Notă</label>
+      <textarea id="note" name="note" rows="4" maxlength="4000" placeholder="Ce ai aflat, ce mai e de întrebat">{{ g.mark_note or '' }}</textarea>
+      <div class="row"><button type="submit" class="btn primary">Salvează</button>
+        <a class="btn outline" href="{{ AD_URL.format(id=g.id) }}" target="_blank" rel="noopener">{{ i('external', 18) }} Vezi pe 999.md</a></div>
+    </form>
+  </section>
 
-{% if extra.body_ro or extra.body_ru %}
-<h2>Text</h2>
-<div class="bodytext">{{ extra.body_ro or extra.body_ru }}</div>
-{% endif %}
+  {% if peer %}
+  {% set kind = {1404: 'apartamentele', 1406: 'casele', 1407: 'terenurile'}.get(g.subcategory_id, 'proprietățile') %}
+  <section class="box">
+    <h2>Față de {{ kind }} din {{ g.locality }}</h2>
+    {% for label, mine, med, suf in [("Preț", g.price_eur, peer.med, '€'), ("Preț pe " ~ ('ar' if unit == 'ar' else 'metru'), g.eur_per_unit, peer.med_unit, '€/' ~ unit)] %}
+    {% if mine and med %}
+    {% set d = (mine / med - 1) * 100 %}{% set top = [mine, med]|max %}
+    <div class="cmp">
+      <div class="cmphead"><b>{{ label }}</b><span class="{{ 'up' if d > 0 else 'down' }}">{{ '%+.0f'|format(d) }}%</span></div>
+      <div class="cmprow"><span>Acesta</span><span class="bar"><i style="width: {{ (mine / top * 100)|round(1) }}%"></i></span><span>{{ mine|num }} {{ suf }}</span></div>
+      <div class="cmprow"><span>Mediana</span><span class="bar med"><i style="width: {{ (med / top * 100)|round(1) }}%"></i></span><span>{{ med|num }} {{ suf }}</span></div>
+    </div>
+    {% endif %}
+    {% endfor %}
+    <p class="muted small">Mediana a {{ peer.n }} {{ kind }} în vânzare acum în {{ g.locality }}{% if g.subcategory_id == LAND %}, același tip de teren{% endif %}, fără acesta.</p>
+  </section>
+  {% endif %}
+
+  <section class="box">
+    <h2>Istoricul prețului</h2>
+    {% if price_changed %}
+      {{ chart|safe }}
+      {% if ads|length > 1 %}<p class="legend">{% for a in ads %}{% if a.id in colors %}<span><i style="background:{{ colors[a.id] }}"></i>#{{ a.id }}</span>{% endif %}{% endfor %}</p>{% endif %}
+    {% else %}
+      <p><b>Nicio schimbare de preț</b></p>
+      <p class="muted">Urmărită din {{ g.group_first_seen_at|date }}. Graficul apare după prima modificare.</p>
+    {% endif %}
+    <details><summary>Tabel ({{ obs|length }} observații)</summary>
+    <table class="plain"><tr><th>Data</th><th>Anunț</th><th>Preț</th><th>€</th><th>Sursa</th></tr>
+    {% for o in obs %}<tr><td>{{ o.observed_at|date }}</td><td>#{{ o.listing_id }}</td><td>{{ o.price|num }} {{ o.currency or '' }}</td><td>{{ o.price_eur|eur }}</td><td>{{ o.source }}</td></tr>{% endfor %}
+    </table></details>
+    {% if extra.history_999 and extra.history_999|length > 1 %}
+    <details><summary>Istoricul de pe 999.md ({{ extra.history_999|length }})</summary>
+    <table class="plain"><tr><th>Data</th><th>Preț</th><th>Δ</th></tr>
+    {% for h in extra.history_999 %}<tr><td>{{ h.date or '?' }}</td><td>{{ h.priceValue|num }} {{ (h.priceCurrency or '')|replace('UNIT_','') }}</td><td>{{ h.delta if h.delta is not none else '' }}</td></tr>{% endfor %}
+    </table></details>
+    {% endif %}
+  </section>
+</div>
+</div>
+
+<div class="actionbar">
+  <a class="btn tonal" href="#notes">{{ i('note', 18) }} Notă</a>
+  <a class="btn primary" href="{{ AD_URL.format(id=g.id) }}" target="_blank" rel="noopener">{{ i('external', 18) }} Vezi pe 999.md</a>
+</div>
 {% endblock %}

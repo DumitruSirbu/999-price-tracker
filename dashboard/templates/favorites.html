@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "_icons.html" import i, status_select %}
+{% block title %}Favorite · 999 tracker{% endblock %}
+{% block main %}
+<header class="pagehead">
+  <h1>Favorite <span class="sub">{{ rows|length }} {{ 'proprietăți' if rows|length != 1 else 'proprietate' }}</span></h1>
+  <div class="seg sm" role="group" aria-label="Categorie">
+    <a href="/favorite" class="{% if cat is none %}on{% endif %}">{% if cat is none %}{{ i('check', 18) }}{% endif %}<span>Toate</span></a>
+    {% for id, name in SUBCATEGORIES.items() %}<a href="/favorite?cat={{ id }}" class="{% if cat == id %}on{% endif %}">{% if cat == id %}{{ i('check', 18) }}{% endif %}<span>{{ name }}</span></a>{% endfor %}
+  </div>
+</header>
+<script>document.body.dataset.reloadOnMark = '1';   // a status change moves the card to another column</script>
+<p class="muted small intro">Tot ce ai marcat cu steaua sau ai dat un status, grupat pe etape. Schimbă statusul ca să muți o proprietate în altă coloană.</p>
+{% if not rows %}
+<div class="empty">{{ i('star', 24) }}<h3>Nu ai favorite încă</h3><p>Apasă steaua de lângă o proprietate ca să o păstrezi aici.</p>
+  <a class="btn tonal" href="/?cat={{ cat or 1406 }}">Caută {{ (SUBCATEGORIES.get(cat) or 'case')|lower }}</a></div>
+{% else %}
+{% set cols = [] %}
+{% for st in statuses %}{% set _ = cols.append((st, STATUS_UI[st][0], STATUS_UI[st][1], STATUS_UI[st][2])) %}{% endfor %}
+{% set custom = rows|selectattr('mark_status')|map(attribute='mark_status')|reject('in', statuses)|unique|list %}
+{% for st in custom %}{% set _ = cols.append((st, st, 'note', 'st-custom')) %}{% endfor %}
+{% set _ = cols.append((none, 'Fără status', 'star', 'st-none')) %}
+<div class="board" style="--cols: {{ cols|length }}">
+  {% for key, label, icon, cls in cols %}
+  {% set items = rows|selectattr('mark_status', 'none')|list if key is none else rows|selectattr('mark_status', 'equalto', key)|list %}
+  {% if items or key is not none %}
+  <section class="col" data-st="{{ cls }}">
+    <h2>{{ i(icon, 18) }}<span class="grow">{{ label }}</span><span class="muted">{{ items|length }}</span></h2>
+    {% for r in items %}
+    {% set url = '/p/%d' % r.gkey if r.gkey > 0 else '/a/%d' % r.id %}
+    <article class="kcard{% if not r.is_active %} gone{% endif %}" id="g{{ r.gkey }}">
+      <a class="kthumb" href="{{ url }}">{% if r.cover %}<img loading="lazy" src="/photo/{{ r.cover }}" alt="">{% else %}<span class="nophoto">{{ i('camera', 22) }}</span>{% endif %}
+        {% if r.favorite %}<span class="kstar">{{ i('star', 16, '#8B4F00') }}</span>{% endif %}
+        {% if not r.is_active %}<span class="tag gone">Retras</span>{% endif %}</a>
+      <div class="kbody">
+        <a class="price" href="{{ url }}">{{ r.price_eur|eur }}</a>
+        <div class="loc">{{ r.locality or r.region or '?' }}{% if r.sector %}, {{ r.sector }}{% endif %}</div>
+        <div class="muted small">{% include "_type.html" %}{% if r.area_m2 %} · {{ r.area_m2|num }} m²{% elif r.land_area_ar %} · {{ r.land_area_ar|num }} ari{% endif %}</div>
+        <a class="notelink" href="{{ url }}#notes" title="{{ r.mark_note or '' }}">{{ i('note', 16) }} {{ (r.mark_note[:60] ~ ('…' if r.mark_note|length > 60 else '')) if r.mark_note else 'Adaugă o notă' }}</a>
+        {{ status_select(r.gkey, r.mark_status, here, statuses, STATUS_UI) }}
+      </div>
+    </article>
+    {% endfor %}
+  </section>
+  {% endif %}
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

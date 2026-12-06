@@ -1,0 +1,40 @@
+{% from "_icons.html" import i, status_select %}
+{# Side preview of one property in the list (also served alone by /g/<gkey>/preview for the JS panel). #}
+{% set g = sel %}
+{% set unit = 'ar' if g.subcategory_id == LAND else 'm²' %}
+{% set url = '/p/%d' % g.gkey if g.gkey > 0 else '/a/%d' % g.id %}
+<div class="preview" data-gkey="{{ g.gkey }}">
+  <div class="pvphoto">
+    {% if g.cover %}<img src="/photo/{{ g.cover }}" alt="">{% else %}<span class="nophoto">{{ i('camera', 24) }}<span>fără foto încă</span></span>{% endif %}
+    <a class="iconbtn round close" href="{{ close_url }}" data-preview-close aria-label="Închide">{{ i('close') }}</a>
+    {% if g.n_photos %}<span class="count">{{ i('camera', 14) }} 1 / {{ g.n_photos }}</span>{% endif %}
+  </div>
+  <div class="pvbody">
+    <div class="pricerow"><span class="bigprice">{{ g.price_eur|eur }}</span>{% if g.eur_per_unit %}<span class="unitp">{{ g.eur_per_unit|num }} €/{{ unit }}</span>{% endif %}</div>
+    <div class="pvtitle">{{ g.title or 'Fără titlu' }}</div>
+    <div class="muted addr">{{ i('pin', 16) }} {{ g.locality or '?' }}{% if g.sector %}, {{ g.sector }}{% endif %}{% if g.region and g.region != g.locality %}, {{ g.region }}{% endif %}</div>
+    <dl class="facts">
+      {% if g.condition %}<div><dt>Stare</dt><dd>{{ g.condition }}</dd></div>{% endif %}
+      {% if g.dist_km is not none %}<div><dt>De la centru</dt><dd>{{ g.dist_km|num(1) }} km{% if g.in_scope is none %} ?{% endif %}</dd></div>{% endif %}
+      <div><dt>Pe piață din</dt><dd>{{ (g.group_first_posted_at or g.group_first_seen_at)|date }}</dd></div>
+      {% if g.author_type %}<div><dt>Autor</dt><dd>{{ g.author_type }}</dd></div>{% endif %}
+    </dl>
+    <form method="post" action="/g/{{ g.gkey }}/mark" class="pvmark">
+      <input type="hidden" name="back" value="{{ here }}">
+      {% if g.favorite %}<input type="hidden" name="favorite" value="1">{% endif %}
+      <label class="flabel" for="pv-status">Status</label>
+      {% set cls = STATUS_UI[g.mark_status][2] if g.mark_status in STATUS_UI else ('st-custom' if g.mark_status else 'st-none') %}
+      <span class="stsel wide {{ cls }}">
+        <select id="pv-status" name="status">
+          <option value=""{% if not g.mark_status %} selected{% endif %}>Fără status</option>
+          {% for st in statuses %}<option value="{{ st }}"{% if st == g.mark_status %} selected{% endif %}>{{ STATUS_UI[st][0] }}</option>{% endfor %}
+          {% if g.mark_status and g.mark_status not in statuses %}<option selected value="{{ g.mark_status }}">{{ g.mark_status }}</option>{% endif %}
+        </select><span class="stchev">{{ i('chev', 16) }}</span></span>
+      <label class="flabel" for="pv-note">Notă</label>
+      <textarea id="pv-note" name="note" rows="3" maxlength="4000" placeholder="Scrie o notă">{{ g.mark_note or '' }}</textarea>
+      <button type="submit" class="btn tonal">Salvează</button>
+    </form>
+    <a class="btn primary block" href="{{ url }}">Deschide proprietatea</a>
+    <a class="textbtn center" href="{{ AD_URL.format(id=g.id) }}" target="_blank" rel="noopener">{{ i('external', 18) }} Vezi pe 999.md</a>
+  </div>
+</div>

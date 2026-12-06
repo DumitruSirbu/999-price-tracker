@@ -1,0 +1,6 @@
+{#- One-word kind of property under the locality: land purpose, else 999's housing type, else the category. -#}
+{%- if r.subcategory_id == LAND -%}
+{{ LOT_TYPE_RO.get(r.lot_type, 'Teren') }}
+{%- else -%}
+{{ r.housing_type or CAT_SINGULAR.get(r.subcategory_id, '') }}
+{%- endif -%}

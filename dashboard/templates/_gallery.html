@@ -1,19 +1,21 @@
 {# Photo gallery: big photo, arrows, thumbnails; keys ← → ; click the big photo to open it full size. #}
+{% from "_icons.html" import i %}
 <div class="gallery" data-n="{{ photos|length }}">
   <div class="stage">
     <a class="full" href="{{ photos[0].src }}" title="Ecran complet"><img class="main" src="{{ photos[0].src }}" alt="Poza 1"></a>
     {% if photos|length > 1 %}
-    <button type="button" class="nav prev" aria-label="Poza anterioară">‹</button>
-    <button type="button" class="nav next" aria-label="Poza următoare">›</button>
+    <button type="button" class="nav prev" aria-label="Poza anterioară">{{ i('left') }}</button>
+    <button type="button" class="nav next" aria-label="Poza următoare">{{ i('right') }}</button>
     {% endif %}
-    <span class="count"><span class="i">1</span> / {{ photos|length }}</span>
+    <button type="button" class="expand" aria-label="Ecran complet">{{ i('expand') }}</button>
+    <span class="count">{{ i('camera', 14) }} <span class="i">1</span> / {{ photos|length }}</span>
     {% if not photos[0].stored %}<span class="src999" title="Scraperul nu a salvat încă pozele acestui anunț; browserul tău le încarcă de pe 999.md">de pe 999.md</span>{% endif %}
   </div>
   <div class="lightbox" hidden>
     <img alt="">
-    <button type="button" class="lb-close" aria-label="Închide">×</button>
-    {% if photos|length > 1 %}<button type="button" class="nav prev" aria-label="Poza anterioară">‹</button>
-    <button type="button" class="nav next" aria-label="Poza următoare">›</button>{% endif %}
+    <button type="button" class="lb-close" aria-label="Închide">{{ i('close', 28) }}</button>
+    {% if photos|length > 1 %}<button type="button" class="nav prev" aria-label="Poza anterioară">{{ i('left') }}</button>
+    <button type="button" class="nav next" aria-label="Poza următoare">{{ i('right') }}</button>{% endif %}
     <span class="count"><span class="i">1</span> / {{ photos|length }}</span>
   </div>
   {% if photos|length > 1 %}
@@ -44,6 +46,7 @@
   const open = () => { lbImg.src = srcs[i]; lb.hidden = false; document.body.style.overflow = 'hidden'; };
   const close = () => { lb.hidden = true; document.body.style.overflow = ''; };
   full.addEventListener('click', e => { e.preventDefault(); open(); });
+  g.querySelector('.expand').addEventListener('click', e => { e.stopPropagation(); open(); });
   lb.querySelector('.lb-close').addEventListener('click', close);
   lb.addEventListener('click', e => { if (e.target === lb) close(); });
   // Swipe on touch screens
