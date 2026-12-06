@@ -168,6 +168,21 @@
     }
   }
 
+  // A side panel never reaches below the window: before the page scrolls it starts lower than its sticky top,
+  // so cap it to the space left. Its content scrolls inside (CSS), so the drawer's button and the
+  // preview's status/note are always reachable.
+  const fit = () => {
+    if (!wide()) { [preview, drawer].forEach(pn => pn && (pn.style.maxHeight = '')); return; }
+    [preview, drawer].forEach(pn => {
+      if (!pn || pn.hidden) return;
+      const top = Math.max(16, pn.getBoundingClientRect().top);
+      pn.style.maxHeight = Math.max(240, window.innerHeight - top - 16) + 'px';
+    });
+  };
+  ['scroll', 'resize'].forEach(ev => window.addEventListener(ev, () => requestAnimationFrame(fit), { passive: true }));
+  new MutationObserver(() => requestAnimationFrame(fit)).observe(document.body, { attributes: true, subtree: true, attributeFilter: ['hidden'] });
+  fit();
+
   // Phone: the search icon reveals the search box
   $$('[data-open-search]').forEach(b => b.addEventListener('click', (e) => {
     e.preventDefault();

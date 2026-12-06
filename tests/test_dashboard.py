@@ -651,3 +651,16 @@ def test_static_assets_ship_with_the_package():
     for font in re.findall(r"url\(/static/(fonts/[^)]+)\)", css):
         assert (root / "dashboard/static" / font).is_file(), font
     assert "googleapis" not in css and "gstatic" not in css           # nothing loads from outside
+
+
+def test_side_panels_scroll_inside_and_fit_the_window():
+    """Dima, 2026-12-06: the preview's status and note were cut off below the window. The checked browser
+    behaviour (Playwright, demo data) rests on these rules; this guards them against a careless CSS edit."""
+    from pathlib import Path
+    root = Path(__file__).parent.parent / "dashboard/static"
+    css = re.sub(r"\s+", " ", (root / "style.css").read_text())
+    assert re.search(r"\.preview \{[^}]*min-height:0;[^}]*overflow-y:auto", css)
+    assert re.search(r"\.drawer form \{[^}]*flex:1; min-height:0", css)
+    assert re.search(r"\.drawerbody \{[^}]*overflow-y:auto[^}]*min-height:0", css)
+    js = (root / "app.js").read_text()
+    assert "window.innerHeight - top - 16" in js and "pn.style.maxHeight" in js
