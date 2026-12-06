@@ -1,0 +1,6 @@
+{# Land purpose (999 "Tip lot"). lot_set=1 tells "nothing checked = every purpose" apart from a bare link. #}
+<fieldset class="lot"><legend>Tip teren</legend>
+  <input type="hidden" name="lot_set" value="1">
+  {% for k, v in lot_choices.items() %}<label class="pill"><input type="checkbox" name="lot" value="{{ k }}"{% if k in f.lots %} checked{% endif %}> {{ v }}{% if lot_counts is defined and lot_counts %} <span class="muted small">{{ (lot_counts.get(k) or 0)|num }}</span>{% endif %}</label>{% endfor %}
+  <p class="hint">Implicit doar „Construcții”. Fără nicio bifă vezi toate tipurile. „Nedeterminat” = tipul nu apare nici în titlu, nici în detaliile descărcate{% if lot_counts is defined and lot_counts and 'unknown' not in f.lots and lot_counts.get('unknown') %} ({{ lot_counts.get('unknown')|num }} ascunse acum){% endif %}.</p>
+</fieldset>

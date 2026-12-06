@@ -1,0 +1,3 @@
+{%- if r.days_on_market is not none -%}
+<span title="{{ 'Data publicării pe 999 nu e cunoscută: numărat de când l-am văzut prima dată, deci cel puțin atât' if not r.days_reliable else 'De la publicarea pe 999' }}">{{ '≥' if not r.days_reliable }}{{ r.days_on_market }}</span>
+{%- else -%}–{%- endif -%}

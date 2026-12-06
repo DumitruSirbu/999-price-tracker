@@ -1,0 +1,11 @@
+{# name, items (rows with v,n), selected list, label #}
+{% if items %}
+<details class="checks"{% if selected %} open{% endif %}>
+  <summary>{{ label }}{% if selected %} ({{ selected|length }}){% endif %}</summary>
+  <div class="scroll">
+  {% for it in items %}
+    <label><input type="checkbox" name="{{ name }}" value="{{ it.v }}"{% if it.v in selected %} checked{% endif %}> {{ it.v }} <span class="muted">{{ it.n }}</span></label>
+  {% endfor %}
+  </div>
+</details>
+{% endif %}
