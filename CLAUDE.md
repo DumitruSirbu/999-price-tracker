@@ -22,6 +22,9 @@ Hard rules:
 - Never store raw phone numbers. Only salted hashes.
 - The dashboard may write only to user_mark and match_override; the scraper never writes those.
 - Schema changes must be additive and idempotent (tracker/schema.sql is re-run by `tracker init`).
+- The dashboard (dashboard/, decision 0005) lists and aggregates through its own dash_ views, reads scraper tables
+  directly only for one property's page, and runs as the dashboard_app role (writes: user_mark, match_override).
+  Changing a listing/price_observation column? Run tests/test_dashboard.py against Postgres too.
 
 API facts (verified 2026-12-05, POST https://999.md/graphql, header `lang: ro`):
 - searchAds(input: Ads_SearchInput) accepts pagination.limit 200. Region filter: filterId 32 / featureId 7.

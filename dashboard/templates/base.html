@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}999 tracker{% endblock %}</title>
+<link rel="stylesheet" href="/static/style.css?v={{ STATIC_V }}">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">999 tracker</a>
+  <nav>
+    {% for id, name in SUBCATEGORIES.items() %}<a href="/?cat={{ id }}">{{ name }}</a>{% endfor %}
+    <a href="/?fav=1&amp;cat={{ (f.cat if f is defined else 1404) }}">★ Favorite</a>
+    <a href="/trends">Tendințe</a>
+  </nav>
+  <form class="logout" method="post" action="/logout"><button class="link" type="submit">Ieșire</button></form>
+</header>
+<main>{% block main %}{% endblock %}</main>
+</body>
+</html>

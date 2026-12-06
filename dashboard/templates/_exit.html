@@ -1,0 +1,6 @@
+{%- if r.exit_status == 'probably_sold' -%}
+<br><span class="badge-sold" title="A dispărut de pe 999 și nu a fost republicat. Încredere: {{ CONFIDENCE_RO.get(r.exit_confidence, '?') }}">PROBABIL VÂNDUT{% if r.fast_exit %} ⚡{% endif %}</span>
+<span class="small muted">încredere {{ CONFIDENCE_RO.get(r.exit_confidence, '?') }}</span>
+{%- elif r.exit_status == 'checking' -%}<br><span class="small pending" title="Lipsește din ultima trecere; se verifică anunțul">se verifică</span>
+{%- elif r.exit_status == 'expired' -%}<br><span class="small muted">expirat</span>
+{%- endif -%}

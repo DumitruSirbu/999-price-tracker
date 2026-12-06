@@ -3,7 +3,7 @@
 Archives 999.md real-estate ads (apartments 1404, houses 1406, land 1407) within ~30 km of Chișinău centre,
 so price history survives after 999 hides or deletes ads. Groups reposts of the same flat/plot into one
 **property** so you can follow its price across reposts. Postgres is the single source of truth; a dashboard
-(later) reads the views at the bottom of `tracker/schema.sql`.
+(`dashboard/`, see below) reads it through its own `dash_` views.
 
 ## How it works
 
@@ -102,3 +102,28 @@ One-off commands: `docker compose run --rm scraper tracker probe`.
 
 Docker does not change the outgoing IP: requests leave through the host's connection.
 On a Mac, runs only happen while Docker Desktop is running and the Mac is awake.
+
+## Dashboard
+
+```bash
+echo "DASHBOARD_PASSWORD=$(openssl rand -hex 16)" >> .env
+docker compose up -d --build dashboard        # then open http://localhost:8999, log in as dima
+```
+* **Listings**: one card per property (reposts collapsed), or a compact **list view** (☰ Listă) where you can
+  star a property and set its status without leaving the list. Filters: a 999-style location tree (raion > locality > Chișinău sector, searchable, checking a raion selects all
+  its villages), price, €/m² (€/ar for
+  land), rooms, area, land area, floor (not first/last), housing type, condition, private/agency, distance from
+  the centre, price drop %, genuinely new (not a repost) or reposted in the last N days (quick chips: Noi 24h / 7 zile,
+  Repostate 7 zile; NOU / REPOSTAT badges), "probabil vândut" / ⚡ gone within 30 days (with confidence and
+  days on market), favourites/status, only with photos, full-text search. Sorts include
+  biggest drop and cheapest €/m².
+* **Property page**: photo gallery (arrows, ← → keys, thumbnails; photos the scraper stored, read from R2 with its
+  credentials, or for ads not stored yet your browser loads them from 999's CDN; `PHOTO_FALLBACK_999=0` turns that off), price history of every ad of the property, 999's own history, details, your
+  favourite/status/note, and "same object" / "not the same object" fixes (applied at the next scraper run).
+* **Trends**: monthly median ask and €/m² (stock on the market, one vote per property). Pick up to 3 raions,
+  villages or Chișinău sectors from the same location tree to compare them as lines.
+
+Until the scraper has fetched details for an ad, only its price and locality are known: filters on rooms, area
+etc. say how many ads they had to hide for that reason. The dashboard never contacts 999.md; it writes only
+`user_mark` and `match_override`, enforced by the `dashboard_app` Postgres role. Without Docker:
+`pip install -e '.[dashboard]' && dashboard serve`.

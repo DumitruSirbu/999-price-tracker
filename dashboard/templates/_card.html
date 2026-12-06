@@ -1,0 +1,31 @@
+{% set unit = 'ar' if r.subcategory_id == LAND else 'm²' %}
+<a class="card{% if not r.is_active %} gone{% endif %}" href="{{ '/p/%d' % r.gkey if r.gkey > 0 else '/a/%d' % r.id }}">
+  <div class="thumb">
+    {% if r.cover %}<img loading="lazy" src="/photo/{{ r.cover }}" alt="">{% else %}<span class="nophoto">fără foto încă</span>{% endif %}
+    {% if r.favorite %}<span class="fav">★</span>{% endif %}
+    {% if r.badge == 'new' %}<span class="badge-new corner">NOU</span>{% elif r.badge == 'repost' %}<span class="badge-repost corner">REPOSTAT</span>{% endif %}
+    {% if r.n_ads > 1 %}<span class="badge">{{ r.n_ads }} anunțuri</span>{% endif %}
+  </div>
+  <div class="body">
+    <div class="price">{{ r.price_eur|eur }}
+      {% if r.drop_frac and r.drop_frac >= 0.01 %}<span class="drop" title="față de cel mai mare preț cerut: {{ r.max_eur|eur }}">▼ {{ (r.drop_frac*100)|round|int }}%</span>{% endif %}
+    </div>
+    <div class="muted">
+      {% if r.eur_per_unit %}{{ r.eur_per_unit|num }} €/{{ unit }} · {% endif %}
+      {% if r.rooms %}{{ r.rooms }} cam. · {% endif %}
+      {% if r.area_m2 %}{{ r.area_m2|num }} m² · {% endif %}
+      {% if r.land_area_ar %}{{ r.land_area_ar|num(1) }} ar · {% endif %}
+      {% if r.floor %}et. {{ r.floor }}{% if r.floors_total %}/{{ r.floors_total }}{% endif %}{% endif %}
+    </div>
+    <div class="title">{{ r.title or '' }}</div>
+    <div class="muted small">{{ r.locality or r.region or '?' }}{% if r.sector %}, {{ r.sector }}{% endif %}
+      {% if r.dist_km is not none %} · {{ r.dist_km|num(1) }} km{% endif %}
+      · din {{ r.group_first_seen_at|date }}
+      {% if not r.has_details %} · <span class="pending">detalii în așteptare</span>{% endif %}
+      {% if r.mark_status %} · <b>{{ r.mark_status }}</b>{% endif %}
+      {% if not r.is_active %} · <b>retras</b>{% endif %}
+      {% if r.days_on_market is not none %} · {% include "_dom.html" %} zile{% endif %}
+      {% include "_exit.html" %}
+    </div>
+  </div>
+</a>
