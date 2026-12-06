@@ -111,8 +111,12 @@ def fetch_images(conn, client: Client, settings: Settings, limit_listings: int) 
              AND in_scope IS NOT FALSE   -- undecided ads get photos too, so reposts can be matched
            -- just-removed ads last: what the CDN answers for a deleted ad's photo is unverified, and a 403
            -- there counts as a block and ends the run (decision 0004)
-           ORDER BY (removed_at IS NOT NULL), first_seen_at DESC LIMIT %s""",
-        (config.REMOVED_PHOTO_WINDOW_DAYS, limit_listings)).fetchall()
+           ORDER BY (removed_at IS NOT NULL),
+                    (first_seen_at > now() - %s * interval '1 day') DESC,   -- new ads first (repost matching)
+                    array_position(%s::int[], subcategory_id) NULLS LAST,  -- then land, houses, apartments
+                    first_seen_at DESC LIMIT %s""",
+        (config.REMOVED_PHOTO_WINDOW_DAYS, config.FRESH_AD_DAYS, list(config.BACKFILL_ORDER),
+         limit_listings)).fetchall()
     stats = {"listings": 0, "downloaded": 0, "reused": 0, "missing": 0}
     for r in rows:
         names = (r["names"] or [])[: settings.images_per_listing]

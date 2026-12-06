@@ -73,7 +73,11 @@ def fetch_details(conn, client: Client, salt: str, limit: int) -> dict:
     ids = [r["id"] for r in conn.execute(
         """SELECT id FROM listing WHERE detail_needed AND in_scope IS NOT FALSE
            ORDER BY (missing_since IS NOT NULL AND removed_at IS NULL) DESC,  -- removal checks first: time-sensitive
-                    (detail_fetched_at IS NULL) DESC, first_seen_at DESC LIMIT %s""", (limit,))]
+                    (detail_fetched_at IS NULL AND first_seen_at > now() - %s * interval '1 day') DESC,  -- new ads
+                    (detail_fetched_at IS NULL) DESC,                                -- then the backlog
+                    array_position(%s::int[], subcategory_id) NULLS LAST,          -- land, houses, apartments
+                    first_seen_at DESC LIMIT %s""",
+        (config.FRESH_AD_DAYS, list(config.BACKFILL_ORDER), limit))]
     stats = {"fetched": 0, "removed": 0}
     for lid in ids:
         try:

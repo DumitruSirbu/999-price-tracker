@@ -10,7 +10,7 @@ so price history survives after 999 hides or deletes ads. Groups reposts of the 
 | Step | What | 999 requests |
 |---|---|---|
 | `sweep` | Pages through every search result (200 ads/page, 5 raions × 3 categories). Records new ads, price changes, and ads that disappeared. | ~165/day |
-| `details` | One GraphQL call per new/changed/missing ad: all attributes, map pin, seller id, dates, 999's own price history. Confirms removals. | = new ads/day (~300-800) |
+| `details` | One GraphQL call per new/changed/missing ad: all attributes, map pin, seller id, dates, 999's own price history. Confirms removals. Order: removal checks, new ads, then the backlog land > houses > apartments. | = new ads/day (~300-800) |
 | `images` | Downloads the first 5 photos of each in-radius ad from the CDN, stores a 1024px WebP + perceptual hashes. A photo reused by a repost is downloaded once. | ~5 per new ad |
 | `dedup` | Groups ads into properties: shared photos (pHash) + compatible attributes, or same seller + identical attributes. Manual overrides win. Then logs liquidity status changes. | 0 |
 | `daily` | All of the above in order. | |
