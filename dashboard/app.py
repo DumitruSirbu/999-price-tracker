@@ -18,7 +18,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import charts, config, queries
+from . import auth, charts, config, queries
 from .config import Settings
 from .db import connect
 
@@ -62,9 +62,26 @@ def active_filter_count(f: queries.Filters) -> int:
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     s = settings or Settings()
-    if not s.password:
-        # Fail closed: the same compose file runs on a VPS, where an open dashboard would leak notes and marks.
-        raise SystemExit("DASHBOARD_PASSWORD is not set. Put it in .env (any long random string).")
+    # One account: DASHBOARD_USER + a password. Fail closed: the same compose file runs on a VPS, where an open
+    # dashboard would leak notes and marks.
+    if s.password_hash:
+        try:
+            auth.parse_hash(s.password_hash)
+        except ValueError as e:
+            raise SystemExit(f"DASHBOARD_PASSWORD_HASH is not valid ({e}). Make a new one with "
+                             "`dashboard hash-password`.") from None
+        stored_hash = s.password_hash
+        if s.password:
+            log.warning("Both DASHBOARD_PASSWORD_HASH and DASHBOARD_PASSWORD are set; the hash is used. "
+                        "Delete the DASHBOARD_PASSWORD line from .env.")
+    elif s.password:
+        stored_hash = auth.hash_password(s.password)     # in memory only; same check path as a stored hash
+        log.warning("The dashboard password is stored in plain text (DASHBOARD_PASSWORD). Run "
+                    "`dashboard hash-password` and put DASHBOARD_PASSWORD_HASH in .env instead.")
+    else:
+        raise SystemExit("No dashboard password. Run `dashboard hash-password` and put the "
+                         "DASHBOARD_PASSWORD_HASH line it prints into .env.")
+    throttle = auth.Throttle()
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     tpl = Jinja2Templates(directory=HERE / "templates")
@@ -76,10 +93,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                            CONFIDENCE_RO=queries.CONFIDENCE_RO, STATUS_UI=config.STATUS_UI, CAT_ICON=CAT_ICON,
                            CAT_SINGULAR=CAT_SINGULAR, LOT_TYPE_RO=LOT_TYPE_RO, MONTHS_RO=MONTHS_RO,
                            STATIC_V=static_v)
-    expected = "Basic " + base64.b64encode(f"{s.user}:{s.password}".encode()).decode()
-    # Session cookies are signed with a key derived from the password: changing DASHBOARD_PASSWORD logs
-    # everyone out. Cookie value = "<expiry unix s>.<hmac>".
-    key = hashlib.sha256(b"dash-session:" + s.password.encode()).digest()
+    # Session cookies are signed with a random key made at startup and never stored (decision 0007). Anything kept
+    # in .env next to the hash would let whoever reads .env forge a login without the password. Cost: a restart
+    # (or a new password, which needs one) logs everyone out. Cookie value = "<expiry unix s>.<hmac>".
+    key = secrets.token_bytes(32)
+    # One password check at a time, with the lockout re-read inside: otherwise 200 parallel guesses all pass the
+    # lockout check before the first failure is recorded. One user, so serializing costs nothing.
+    checking = asyncio.Lock()
+    basic_ok: set[str] = set()     # HMACs of Basic headers already verified, so scripts don't pay scrypt per request
+
+    def _check(user: str, password: str) -> bool:
+        user_ok = secrets.compare_digest(user.encode(), s.user.encode())
+        return auth.verify_password(password, stored_hash) and user_ok
 
     def _sign(exp: int) -> str:
         return f"{exp}." + hmac.new(key, str(exp).encode(), hashlib.sha256).hexdigest()
@@ -92,11 +117,43 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return False
         return hmac.compare_digest(v, _sign(int(exp)))
 
-    def _authed(request: Request) -> bool:
-        if _valid_cookie(request.cookies.get(COOKIE)):
+    def _client(request: Request) -> str:
+        return request.client.host if request.client else "?"
+
+    async def _attempt(request: Request, user: str, password: str) -> bool | int:
+        """True = right; False = wrong (counted, then the same pause as the form); an int = locked, seconds left."""
+        async with checking:
+            wait = throttle.wait_s(_client(request))
+            if wait:     # locked: refuse even the right password, or a guesser would simply keep going
+                return wait
+            if await asyncio.to_thread(_check, user, password):     # scrypt off the event loop
+                return True
+            throttle.failed(_client(request))
+        await asyncio.sleep(config.LOGIN_FAIL_DELAY_S)
+        return False
+
+    async def _basic(request: Request) -> bool | None:
+        """Basic auth, for curl and scripts. None = no Basic header. Wrong passwords count toward the lockout
+        exactly like the login form, so this is not a side door for guessing."""
+        h = request.headers.get("authorization", "")
+        if not h.lower().startswith("basic "):
+            return None
+        tag = hmac.new(key, h.encode(), hashlib.sha256).hexdigest()
+        if tag in basic_ok:
             return True
-        # Basic auth still accepted, for curl and scripts.
-        return secrets.compare_digest(request.headers.get("authorization", "").encode(), expected.encode())
+        try:
+            user, _, pw = base64.b64decode(h[6:], validate=True).decode().partition(":")
+        except (ValueError, UnicodeDecodeError):
+            user, pw = "", ""
+        if await _attempt(request, user, pw) is True:
+            basic_ok.add(tag)
+            return True
+        return False
+
+    async def _authed(request: Request) -> bool:
+        if _valid_cookie(request.cookies.get(COOKIE)):     # an existing login is never locked out
+            return True
+        return bool(await _basic(request))
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
@@ -105,12 +162,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             origin = request.headers.get("origin")
             if origin and origin.split("://", 1)[-1] != request.headers.get("host"):
                 return PlainTextResponse("Cerere refuzată (alt site).", status_code=403)
-        if not request.url.path.startswith(PUBLIC_PATHS) and not _authed(request):
+        if not request.url.path.startswith(PUBLIC_PATHS) and not await _authed(request):
             if request.method == "GET":
                 nxt = request.url.path + (f"?{request.url.query}" if request.url.query else "")
                 return RedirectResponse("/login?" + urlencode({"next": nxt}), status_code=303)
             return PlainTextResponse("Autentificare necesară.", status_code=401)
-        return await call_next(request)
+        resp = await call_next(request)
+        # No framing (clickjacking on the mark forms), no MIME sniffing, no full URLs (filters) to other sites.
+        resp.headers.setdefault("X-Frame-Options", "DENY")
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        resp.headers.setdefault("Referrer-Policy", "same-origin")
+        return resp
 
     def _safe_next(n: str | None) -> str:
         # only same-site paths: "/x" yes, "//evil.com" or "https://..." no
@@ -123,29 +185,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/login")
     async def login(request: Request, user: str = Form(""), password: str = Form(""), next: str = Form("/"),
                     remember: str = Form("")):
-        ok = secrets.compare_digest(user.encode(), s.user.encode()) & secrets.compare_digest(
-            password.encode(), s.password.encode())
+        form = {"next": _safe_next(next), "user": user[:100], "remember": remember == "1"}
+        ok = await _attempt(request, user, password)
+        if ok is not True and ok is not False:
+            return tpl.TemplateResponse(request, "login.html", {**form, "error":
+                f"Prea multe încercări greșite. Încearcă din nou peste {-(-ok // 60)} min."}, status_code=429)
         if not ok:
-            await asyncio.sleep(config.LOGIN_FAIL_DELAY_S)
             return tpl.TemplateResponse(request, "login.html", {
-                "next": _safe_next(next), "user": user[:100], "remember": remember == "1",
-                "error": "Utilizatorul sau parola nu sunt corecte. Încearcă din nou."}, status_code=401)
+                **form, "error": "Utilizatorul sau parola nu sunt corecte. Încearcă din nou."}, status_code=401)
         r = RedirectResponse(_safe_next(next), status_code=303)
         # "Ține-mă conectat": a 30-day cookie. Otherwise a browser-session cookie (no max_age) that the server
         # also stops honouring after SESSION_SHORT_HOURS, in case the browser is never closed.
         if remember == "1":
             r.set_cookie(COOKIE, _sign(int(time.time()) + config.SESSION_DAYS * 86400),
-                         max_age=config.SESSION_DAYS * 86400, httponly=True, samesite="lax",
+                         max_age=config.SESSION_DAYS * 86400, httponly=True, samesite="lax", path="/",
                          secure=request.url.scheme == "https")
         else:
             r.set_cookie(COOKIE, _sign(int(time.time()) + config.SESSION_SHORT_HOURS * 3600), httponly=True,
-                         samesite="lax", secure=request.url.scheme == "https")
+                         samesite="lax", path="/", secure=request.url.scheme == "https")
         return r
 
     @app.post("/logout")
     def logout():
         r = RedirectResponse("/login", status_code=303)
-        r.delete_cookie(COOKIE)
+        r.delete_cookie(COOKIE, path="/", httponly=True, samesite="lax")
         return r
 
     def db():

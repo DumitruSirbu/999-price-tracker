@@ -38,3 +38,11 @@ def _guarded(real):
 def _no_network(monkeypatch):
     monkeypatch.setattr(socket.socket, "connect", _guarded(_real_connect))
     monkeypatch.setattr(socket.socket, "connect_ex", _guarded(_real_connect_ex))
+
+
+@pytest.fixture(autouse=True)
+def _no_dashboard_secrets_from_the_shell(monkeypatch):
+    """Settings() reads DASHBOARD_PASSWORD(_HASH) from the environment; a developer who exported .env must get
+    the same results as CI."""
+    monkeypatch.delenv("DASHBOARD_PASSWORD_HASH", raising=False)
+    monkeypatch.delenv("DASHBOARD_PASSWORD", raising=False)

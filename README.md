@@ -120,9 +120,15 @@ On a Mac, runs only happen while Docker Desktop is running and the Mac is awake.
 ## Dashboard
 
 ```bash
-echo "DASHBOARD_PASSWORD=$(openssl rand -hex 16)" >> .env
-docker compose up -d --build dashboard        # then open http://localhost:8999, log in as dima
+docker compose build dashboard
+docker compose run --rm --no-deps dashboard dashboard hash-password   # type the password twice
+# paste the printed DASHBOARD_PASSWORD_HASH=... line into .env
+docker compose up -d dashboard                # then open http://localhost:8999, log in as dima
 ```
+One account (`DASHBOARD_USER`, default `dima`). `.env` holds only a salted scrypt hash of the password, and `.env`
+is in `.gitignore`. To change the password, run `hash-password` again, replace the line, `docker compose up -d
+dashboard`. Any restart logs every browser out (the session key is never stored). Five wrong passwords in 15 minutes lock logins for 15 minutes, for the
+login page and for Basic auth alike; restarting the dashboard clears the lock.
 * **Listings**: one card per property (reposts collapsed), or a compact **list view** (☰ Listă) where you can
   star a property and set its status without leaving the list. Filters: a 999-style location tree (raion > locality > Chișinău sector, searchable, checking a raion selects all
   its villages), price, €/m² (€/ar for
