@@ -7,7 +7,7 @@ _Last updated: 2026-12-06_
   dashboard-owned tables (user_mark, match_override). Unit tests + one end-to-end test against Postgres
   with a fake 999.md.
 - Dashboard v0.1 (decision 0005): listings with 999-style filters, property page (photos, price history across
-  reposts, marks, merge/split fixes), trends by locality. Tested against Postgres 16 with synthetic data only;
+  reposts, marks, merge/split fixes), trends by locality, land purpose filter (default construcții). Tested against Postgres 16 with synthetic data only;
   not yet run on Dima's Mac or against real scraped data.
 
 ## Verified live

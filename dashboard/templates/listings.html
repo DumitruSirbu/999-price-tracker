@@ -30,6 +30,7 @@
     <input name="area_max" inputmode="numeric" value="{{ f.area_max|int if f.area_max is not none else '' }}" placeholder="până la">
   </fieldset>
   {% endif %}
+  {% if land %}{% with lot_counts=res.lot_counts %}{% include "_lot.html" %}{% endwith %}{% endif %}
   {% if f.cat != 1404 %}
   <fieldset><legend>Teren, ari</legend>
     <input name="land_min" inputmode="decimal" value="{{ f.land_min if f.land_min is not none else '' }}" placeholder="de la">

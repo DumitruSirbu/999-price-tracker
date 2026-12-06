@@ -37,6 +37,12 @@ after the browser's Basic-auth popup proved easy to dismiss, leaving a bare 401 
   "PROBABIL VÂNDUT" with its confidence (scăzută/medie/ridicată), never "vândut"; days on market with "≥" when
   999's post date is unknown; filters "Probabil vândut" and "⚡ Dispărut < 30 zile" (fast_exit). A property's
   status is its representative ad's. Read per page row, not joined into dash_group (3-4 s -> 0.25 s).
+- Land purpose ("Tip teren", added 2026-12-06 at Dima's request): `dash_lot_type()` reads 999's feature 258
+  "Tip lot" when details exist, else the title, which 999 builds from that feature ("N ari, teren agricol";
+  matched feature 258 on every live ad that had both, and covers ~92% of land ads from the sweep). Land opens
+  on "Construcții" only; "Nedeterminat" is a choice of its own and the hint counts how many it hides, so
+  plots of unknown purpose are never silently lost. Trends for land use the same purposes, so a construction
+  median is never mixed with agricultural plots.
 
 **Why.** One language and one package for Claude to maintain; one user, so server rendering is plenty and
 every filtered view is a shareable URL. The role makes the "dashboard writes only its two tables" rule

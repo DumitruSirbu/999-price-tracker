@@ -137,7 +137,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         pages = max(1, -(-res["total"] // config.PAGE_SIZE))
         return tpl.TemplateResponse(request, "listings.html", {
             "f": f, "res": res, "opts": opts, "cov": cov, "sorts": queries.SORTS,
-            "exit_choices": queries.EXIT_CHOICES,
+            "exit_choices": queries.EXIT_CHOICES, "lot_choices": queries.LOT_CHOICES,
             "room_choices": queries.ROOM_CHOICES, "page": f.page, "pages": min(pages, config.MAX_PAGE),
             "qs": lambda **c: qs(request, **c), "now": datetime.now(timezone.utc),
             "here": request.url.path + (f"?{request.url.query}" if request.url.query else ""),
@@ -255,8 +255,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 f.cat = queries.busiest_category(conn)
             picked = len(f.region) + len(f.locality) + len(f.sector)
             series = queries.trend_series(f)
-            data = queries.trend(conn, f.cat, series)
-            table = queries.locality_table(conn, f.cat)
+            data = queries.trend(conn, f.cat, series, f.lots)
+            table = queries.locality_table(conn, f.cat, f.lots)
             opts = {"tree": queries.location_tree(conn, f.cat)}
         unit = "ar" if f.cat == config.LAND else "m²"
         mk = lambda key: [{"name": k, "points": [(r["month"], r[key]) for r in rows
@@ -268,7 +268,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "chart_price": charts.line_chart(mk("median_eur"), x_label=mlabel, title="Preț median"),
             "chart_unit": charts.line_chart(mk("median_unit"), x_label=mlabel, title=f"€/{unit} median"),
             "min_n": config.TREND_MIN_SAMPLE, "max_series": config.TREND_MAX_SERIES,
-            "series_colors": charts.SERIES, "tree_cascade": False,
+            "series_colors": charts.SERIES, "tree_cascade": False, "lot_choices": queries.LOT_CHOICES,
             "tree_title": f"Compară (bifează până la {config.TREND_MAX_SERIES})"})
 
     store = {}

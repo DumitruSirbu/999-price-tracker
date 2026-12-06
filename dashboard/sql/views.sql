@@ -9,11 +9,35 @@
 -- depends on dash_ views (the scraper never reads them).
 DROP VIEW IF EXISTS dash_group_month, dash_group, dash_listing;
 
+-- Land purpose ("Tip lot", feature 258) as a short key, for land (1407) only; NULL = not determined.
+-- Feature 258 is only there once details are fetched (288 of 4979 land ads on 2026-12-06), but 999 builds
+-- the land title from it ("N ari, teren pentru construcții"): the title tail matched feature 258 on every
+-- ad that had both, and gives the purpose for ~92% of land ads from the search sweep alone.
+-- Option ids seen: 1039 construcții, 1040 agricol, 37019 grădină, 37021 industrial, 24342 lângă lac,
+-- 37022 cu plantații, 37020 forestier. An unknown id or shape falls back to the title, then to NULL.
+CREATE OR REPLACE FUNCTION dash_lot_type(sub int, features jsonb, title text) RETURNS text
+LANGUAGE sql IMMUTABLE AS $$
+  SELECT CASE WHEN sub IS DISTINCT FROM 1407 THEN NULL ELSE COALESCE(
+    CASE CASE WHEN jsonb_typeof(features->'258'->'value') = 'object'
+              THEN features->'258'->'value'->>'value' END
+      WHEN '1039' THEN 'constructii' WHEN '1040' THEN 'agricol' WHEN '37019' THEN 'gradina'
+      WHEN '37021' THEN 'industrial' WHEN '24342' THEN 'lac' WHEN '37022' THEN 'plantatii'
+      WHEN '37020' THEN 'forestier' END,
+    CASE WHEN lower(title) ~ 'teren (pentru|de) construc' THEN 'constructii'
+         WHEN lower(title) ~ 'teren agricol' THEN 'agricol'
+         WHEN lower(title) ~ 'teren gr[aă]din' THEN 'gradina'
+         WHEN lower(title) ~ 'teren industrial' THEN 'industrial'
+         WHEN lower(title) ~ 'teren l[aâ]ng[aă] lac' THEN 'lac'
+         WHEN lower(title) ~ 'teren cu planta' THEN 'plantatii'
+         WHEN lower(title) ~ 'teren forestier' THEN 'forestier' END) END
+$$;
+
 CREATE VIEW dash_listing AS
 SELECT l.id, l.property_id, COALESCE(l.property_id, -l.id) AS gkey,
        l.subcategory_id, l.offer_type, l.offer_type_id, l.title, l.state,
        l.rooms, l.area_m2, l.land_area_ar, l.floor, l.floors_total,
        l.housing_type, l.condition, l.author_type,
+       dash_lot_type(l.subcategory_id, l.features, l.title) AS lot_type,
        l.region_id, l.region, l.locality_id, l.locality, l.sector_id, l.sector, l.street,
        l.lat, l.lon, l.geo_source, l.dist_center_km, l.locality_km, l.in_scope,
        -- best distance we have: the ad's map pin, else its village centre (known from the sweep alone)
@@ -111,7 +135,7 @@ WITH obs AS (   -- each observed price holds until the next observation of the s
 )
 SELECT DISTINCT ON (h.month, COALESCE(l.property_id, -l.id))
        h.month, COALESCE(l.property_id, -l.id) AS gkey, l.subcategory_id, l.offer_type_id,
-       l.region, l.locality, l.sector,
+       l.region, l.locality, l.sector, dash_lot_type(l.subcategory_id, l.features, l.title) AS lot_type,
        CASE WHEN l.subcategory_id = 1407 THEN l.land_area_ar ELSE l.area_m2 END AS size,
        h.price_eur,
        h.price_eur / NULLIF(CASE WHEN l.subcategory_id = 1407 THEN l.land_area_ar ELSE l.area_m2 END, 0)

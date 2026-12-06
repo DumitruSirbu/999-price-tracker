@@ -19,6 +19,11 @@ SORTS = {
 }
 ROOM_CHOICES = ("1", "2", "3", "4+")
 EXIT_CHOICES = {"sold": "Probabil vândut", "fast": "Probabil vândut în < 30 zile"}
+# Land purpose (999 "Tip lot", see dash_lot_type in sql/views.sql). Order = how 999 lists them by volume.
+LOT_CHOICES = {"constructii": "Construcții", "agricol": "Agricol", "gradina": "Grădină",
+               "industrial": "Industrial", "lac": "Lângă lac", "plantatii": "Cu plantații",
+               "forestier": "Forestier", "unknown": "Nedeterminat"}
+LOT_DEFAULT = ["constructii"]     # Dima, 2026-12-06: land opens on construction plots
 CONFIDENCE_RO = {"low": "scăzută", "medium": "medie", "high": "ridicată"}
 
 
@@ -80,6 +85,8 @@ class Filters:
     photos_only: bool = False
     exit: str = ""                 # '' | sold (probabil vândut) | fast (probabil vândut < 30 zile)
     view: str = "cards"          # cards | list
+    lot: list[str] = field(default_factory=list)   # land purpose keys as sent; see lots
+    lot_set: bool = False
 
     @classmethod
     def parse(cls, qp) -> "Filters":
@@ -113,7 +120,18 @@ class Filters:
             exit=g("exit") if g("exit") in EXIT_CHOICES else "",
             view="cards" if g("view") == "cards" else "list",   # list is the default (Dima)
         )
+        f.lot = [v for v in qp.getlist("lot") if v in LOT_CHOICES]
+        f.lot_set = g("lot_set") == "1"
         return f
+
+    @property
+    def lots(self) -> list[str]:
+        """Land purposes in effect. The land form always sends lot_set=1, so "every box unchecked" (= every
+        purpose) is told apart from a bare link to land, which opens on LOT_DEFAULT. Resolved here, not in
+        parse(), because the category can still change after parsing (busiest category on the home page)."""
+        if self.cat != config.LAND:
+            return []
+        return self.lot if (self.lot or self.lot_set) else list(LOT_DEFAULT)
 
     def where(self) -> list[tuple[str, list[Any], bool]]:
         """(sql, params, needs_details). needs_details: the column is only filled once the scraper has fetched
@@ -149,6 +167,8 @@ class Filters:
                 parts.append("sector = ANY(%s)"); params.append(self.sector)
             only_sectors = not (self.region or self.locality)   # sector is known only after details
             add("(" + " OR ".join(parts) + ")", params, only_sectors)
+        if self.lots:     # known from the title, so not a details-only filter
+            add(*lot_cond(self.lots))
         if self.price_min is not None:
             add("price_eur >= %s", [self.price_min])
         if self.price_max is not None:
@@ -210,6 +230,19 @@ class Filters:
         return any(det for _, _, det in self.where())
 
 
+def lot_cond(lots: list[str]) -> tuple[str, list]:
+    """SQL for "lot_type is one of these keys"; 'unknown' = no purpose determined (NULL). Empty = no filter."""
+    if not lots:
+        return "true", []
+    known = [k for k in lots if k != "unknown"]
+    parts, params = [], []
+    if known:
+        parts.append("lot_type = ANY(%s)"); params.append(known)
+    if "unknown" in lots:
+        parts.append("lot_type IS NULL")
+    return "(" + " OR ".join(parts) + ")", params
+
+
 def _join(parts) -> tuple[str, list]:
     return " AND ".join(p[0] for p in parts) or "true", [x for p in parts for x in p[1]]
 
@@ -236,6 +269,13 @@ def search(conn, f: Filters) -> dict:
         usql, uparams = _join(u.where())
         undecided = conn.execute(f"SELECT count(*) AS n FROM dash_group WHERE {usql} AND in_scope IS NULL",
                                  uparams).fetchone()["n"]
+    lot_counts = {}
+    if f.cat == config.LAND:
+        # Per purpose under every other filter, so the boxes show what a click would add (incl. Nedeterminat).
+        a = Filters(**{**f.__dict__, "lot": [], "lot_set": True})
+        asql, aparams = _join(a.where())
+        lot_counts = {(r["k"] or "unknown"): r["n"] for r in conn.execute(
+            f"SELECT lot_type AS k, count(*) AS n FROM dash_group WHERE {asql} GROUP BY 1", aparams).fetchall()}
     badge_since = datetime.now(timezone.utc) - timedelta(days=config.BADGE_DAYS)
     for r in rows:
         r["badge"] = ("new" if r["is_new"] and r["group_first_seen_at"] >= badge_since
@@ -244,7 +284,8 @@ def search(conn, f: Filters) -> dict:
     covers = covers_for(conn, [r["cover_listing_id"] for r in rows])
     for r in rows:
         r["cover"] = covers.get(r["cover_listing_id"])
-    return {"total": total, "rows": rows, "hidden_no_details": hidden, "undecided": undecided}
+    return {"total": total, "rows": rows, "hidden_no_details": hidden, "undecided": undecided,
+            "lot_counts": lot_counts}
 
 
 LIQ_COLS = ("exit_status", "exit_confidence", "days_on_market", "days_reliable", "fast_exit")
@@ -490,8 +531,9 @@ def trend_series(f: "Filters") -> list[tuple[str, str, list]]:
     return out[: config.TREND_MAX_SERIES] or [("Toate localitățile", "true", [])]
 
 
-def trend(conn, cat: int, series: list[tuple[str, str, list]]) -> dict:
-    """Median ask and median EUR per unit per month for each series."""
+def trend(conn, cat: int, series: list[tuple[str, str, list]], lots: list[str] = ()) -> dict:
+    """Median ask and median EUR per unit per month for each series (land: only the purposes in lots)."""
+    lsql, lparams = lot_cond(list(lots))
     out = {}
     for label, cond, params in series:
         out[label] = conn.execute(
@@ -499,18 +541,19 @@ def trend(conn, cat: int, series: list[tuple[str, str, list]]) -> dict:
                        percentile_cont(0.5) WITHIN GROUP (ORDER BY price_eur) AS median_eur,
                        percentile_cont(0.5) WITHIN GROUP (ORDER BY eur_per_unit) AS median_unit,
                        count(eur_per_unit) AS n_unit
-                FROM dash_group_month WHERE subcategory_id = %s AND offer_type_id = %s AND {cond}
-                GROUP BY month ORDER BY month""", [cat, config.OFFER_SALE, *params]).fetchall()
+                FROM dash_group_month WHERE subcategory_id = %s AND offer_type_id = %s AND {cond} AND {lsql}
+                GROUP BY month ORDER BY month""", [cat, config.OFFER_SALE, *params, *lparams]).fetchall()
     return out
 
 
-def locality_table(conn, cat: int) -> list[dict]:
+def locality_table(conn, cat: int, lots: list[str] = ()) -> list[dict]:
     """Current month, per locality: on-market count and medians, plus the same 3 and 12 months ago."""
+    lsql, lparams = lot_cond(list(lots))
     return conn.execute(
-        """WITH m AS (SELECT region, locality, month, count(*) AS n,
+        f"""WITH m AS (SELECT region, locality, month, count(*) AS n,
                              percentile_cont(0.5) WITHIN GROUP (ORDER BY price_eur) AS med,
                              percentile_cont(0.5) WITHIN GROUP (ORDER BY eur_per_unit) AS med_unit
-                      FROM dash_group_month WHERE subcategory_id = %s AND offer_type_id = %s
+                      FROM dash_group_month WHERE subcategory_id = %s AND offer_type_id = %s AND {lsql}
                       GROUP BY region, locality, month),
                 cur AS (SELECT max(month) AS mo FROM m)
            SELECT a.region, a.locality, a.n, a.med, a.med_unit,
@@ -519,4 +562,4 @@ def locality_table(conn, cat: int) -> list[dict]:
            LEFT JOIN m b ON b.region IS NOT DISTINCT FROM a.region AND b.locality IS NOT DISTINCT FROM a.locality AND b.month = (cur.mo - interval '3 months')::date
            LEFT JOIN m c ON c.region IS NOT DISTINCT FROM a.region AND c.locality IS NOT DISTINCT FROM a.locality AND c.month = (cur.mo - interval '12 months')::date
            WHERE a.month = cur.mo
-           ORDER BY a.n DESC, a.locality""", (cat, config.OFFER_SALE)).fetchall()
+           ORDER BY a.n DESC, a.locality""", [cat, config.OFFER_SALE, *lparams]).fetchall()

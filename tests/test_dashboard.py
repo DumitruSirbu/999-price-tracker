@@ -60,6 +60,16 @@ def test_trend_series_one_line_per_checked_box():
     assert queries.trend_series(Filters.parse(QueryParams("")))[0][0] == "Toate localitățile"
 
 
+def test_land_purpose_defaults_to_construction():
+    assert Filters.parse(QueryParams("cat=1407")).lots == ["constructii"]            # bare link: Dima's default
+    assert Filters.parse(QueryParams("cat=1407&lot_set=1")).lots == []               # form, all unchecked = all
+    assert Filters.parse(QueryParams("cat=1407&lot=agricol&lot=unknown&lot=evil")).lots == ["agricol", "unknown"]
+    assert Filters.parse(QueryParams("cat=1404&lot=agricol")).lots == []             # only land has a purpose
+    f = Filters.parse(QueryParams(""))
+    f.cat = 1407                                                                     # busiest-category switch
+    assert f.lots == ["constructii"]
+
+
 def test_parse_ad_ref():
     assert queries.parse_ad_ref("https://999.md/ro/98765432") == 98765432
     assert queries.parse_ad_ref("98765432") == 98765432
@@ -69,14 +79,14 @@ def test_parse_ad_ref():
 # ---------- database ----------
 
 def _listing(conn, id, price, *, prop=None, sub=1404, rooms=2, area=50, details=True, first_seen=None,
-             removed=None, locality="Chișinău", in_scope=True, obs=None):
+             removed=None, locality="Chișinău", in_scope=True, obs=None, title=None):
     first_seen = first_seen or NOW - timedelta(days=10)
     conn.execute(
         """INSERT INTO listing (id, subcategory_id, offer_type_id, title, rooms, area_m2, land_area_ar, floor,
                floors_total, locality, region, price, currency, price_eur, first_seen_at, last_seen_at,
                detail_fetched_at, removed_at, property_id, in_scope, state)
            VALUES (%s,%s,776,%s,%s,%s,%s,3,9,%s,'Chișinău mun.',%s,'EUR',%s,%s,%s,%s,%s,%s,%s,'AD_STATE_PUBLIC')""",
-        (id, sub, f"ad {id}", rooms if details else None, area if details else None,
+        (id, sub, title or (f"10 ari, teren pentru construcții" if sub == 1407 else f"ad {id}"), rooms if details else None, area if details else None,
          10 if sub == 1407 else None, locality, price, price, first_seen, removed or NOW,
          NOW if details else None, removed, prop, in_scope))
     for t, p in (obs or [(first_seen, price)]):
@@ -458,3 +468,51 @@ def test_views_work_on_real_scraper_output(monkeypatch):
             c.execute(f"SELECT * FROM {v}").fetchall()
         res = queries.search(c, Filters.parse(QueryParams("active=0")))
         assert res["total"] >= 1
+
+
+@needs_db
+def test_land_purpose_from_feature_or_title(conn):
+    from tracker import db as tdb
+    import json
+    with tdb.connect(URL) as owner:
+        _listing(owner, 110, 5000, sub=1407, title="30 ari, Teren agricol")
+        _listing(owner, 111, 9000, sub=1407, title="Cojușna, 7 ari, teren grădină")
+        _listing(owner, 112, 7000, sub=1407, title="Vând lot frumos")                    # no purpose anywhere
+        # Feature 258 (999's own "Tip lot") beats a title that says otherwise.
+        _listing(owner, 113, 8000, sub=1407, title="10 ari, teren agricol")
+        owner.execute("UPDATE listing SET features = %s WHERE id = 113", (json.dumps(
+            {"258": {"type": "FEATURE_OPTIONS", "title": "Tip lot", "value": {"value": 1039}}}),))
+        # Unexpected shape of feature 258: ignored, the title decides.
+        _listing(owner, 114, 6000, sub=1407, title="12 ari, teren industrial")
+        owner.execute("""UPDATE listing SET features = '{"258": {"value": "1040"}}' WHERE id = 114""")
+        owner.commit()
+    types = {r["id"]: r["lot_type"] for r in conn.execute(
+        "SELECT id, lot_type FROM dash_listing WHERE subcategory_id = 1407").fetchall()}
+    assert types == {106: "constructii", 110: "agricol", 111: "gradina", 112: None, 113: "constructii",
+                     114: "industrial"}
+    assert conn.execute("SELECT lot_type FROM dash_listing WHERE id = 102").fetchone()["lot_type"] is None
+
+    ids = lambda qs: {r["id"] for r in queries.search(conn, Filters.parse(QueryParams(qs)))["rows"]}
+    assert ids("cat=1407") == {106, 113}                                    # default: construction only
+    assert ids("cat=1407&lot_set=1") == {106, 110, 111, 112, 113, 114}      # nothing checked: everything
+    assert ids("cat=1407&lot=unknown") == {112}
+    assert ids("cat=1407&lot=agricol&lot=unknown") == {110, 112}
+    res = queries.search(conn, Filters.parse(QueryParams("cat=1407&price_max=8500")))
+    assert res["lot_counts"] == {"constructii": 1, "agricol": 1, "unknown": 1, "industrial": 1}   # 113, 110, 112, 114
+    assert queries.search(conn, Filters.parse(QueryParams("cat=1404")))["lot_counts"] == {}
+
+    # Trends: medians never mix construction and agricultural plots.
+    month = lambda lots: queries.trend(conn, 1407, [("x", "true", [])], lots)["x"][-1]["n"]
+    assert month(["constructii"]) == 2 and month(["agricol"]) == 1 and month([]) == 6
+    assert sum(t["n"] for t in queries.locality_table(conn, 1407, ["unknown"])) == 1
+
+    from fastapi.testclient import TestClient
+    from dashboard.app import create_app
+    from dashboard.config import Settings
+    c = TestClient(create_app(Settings(database_url=URL, password="pw", user="u")))
+    c.auth = ("u", "pw")
+    page = c.get("/?cat=1407").text
+    assert 'name="lot" value="constructii" checked' in page and 'name="lot_set"' in page
+    assert "(1 ascunse acum)" in page                                       # ad 112, purpose unknown
+    trend_cell = lambda qs: re.search(r"<td>(\d+)</td><td>[^<]*€", c.get("/trends?" + qs).text).group(1)
+    assert trend_cell("cat=1407") == "2" and trend_cell("cat=1407&lot_set=1") == "6"   # app passes the purposes

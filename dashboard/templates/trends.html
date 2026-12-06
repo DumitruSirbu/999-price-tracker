@@ -8,6 +8,7 @@
     <select name="cat" onchange="this.form.submit()">{% for id, name in SUBCATEGORIES.items() %}<option value="{{ id }}"{% if id == cat %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
   </label>
   <p class="hint">Apartamente, case sau terenuri. Schimbarea reîncarcă pagina.</p>
+  {% if cat == LAND %}{% include "_lot.html" %}{% endif %}
   {% include "_loctree.html" %}
   <p class="hint">Fiecare bifă devine o linie pe grafic: un raion întreg, un sat sau un sector din Chișinău. Poți compara până la {{ max_series }}. Fără nicio bifă vezi toată zona.</p>
   <div class="actions"><button type="submit">Arată</button> <a href="/trends?cat={{ cat }}">Resetează</a></div>
@@ -31,7 +32,7 @@
   {% for t in table %}
   {% set d3 = ((t.med_unit / t.med_unit_3m - 1) * 100) if t.med_unit and t.med_unit_3m else none %}
   {% set d12 = ((t.med_unit / t.med_unit_12m - 1) * 100) if t.med_unit and t.med_unit_12m else none %}
-  <tr><td><a href="/?cat={{ cat }}&amp;locality={{ ((t.region or '') ~ '::' ~ (t.locality or ''))|urlencode }}">{{ t.locality or '?' }}</a> <span class="muted small">{{ t.region or '' }}</span></td><td>{{ t.n }}</td><td>{{ t.med|eur }}</td><td>{{ t.med_unit|num }}</td>
+  <tr><td><a href="/?cat={{ cat }}{% if cat == LAND %}&amp;lot_set=1{% for k in f.lots %}&amp;lot={{ k }}{% endfor %}{% endif %}&amp;locality={{ ((t.region or '') ~ '::' ~ (t.locality or ''))|urlencode }}">{{ t.locality or '?' }}</a> <span class="muted small">{{ t.region or '' }}</span></td><td>{{ t.n }}</td><td>{{ t.med|eur }}</td><td>{{ t.med_unit|num }}</td>
     <td>{% if d3 is not none and t.n >= min_n %}{{ '%+.1f'|format(d3) }}%{% else %}–{% endif %}</td>
     <td>{% if d12 is not none and t.n >= min_n %}{{ '%+.1f'|format(d12) }}%{% else %}–{% endif %}</td></tr>
   {% endfor %}
