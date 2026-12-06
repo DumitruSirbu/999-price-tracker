@@ -1,6 +1,6 @@
 # Status (single source of truth for where the project stands)
 
-_Last updated: 2026-12-05_
+_Last updated: 2026-12-06_
 
 ## Built
 - Scraper v0.1: sweep, details, images, dedup, daily; politeness floors; Postgres schema + views;
@@ -17,7 +17,14 @@ _Last updated: 2026-12-05_
 - 25 km scope (decision 0003): 8 raions swept, per-ad village distance (GeoNames) + map pin.
 - Docker setup (scraper with supercronic + Postgres). First successful container start not yet confirmed.
 
+## Built (2026-12-06)
+- Liquidity / "probabil vândut" (decision 0004): view listing_liquidity, audit table liquidity_event,
+  removal checks first in the details queue, photos for just-removed ads. Tests in tests/test_liquidity.py.
+- Photo backfill: 5 per ad, nightly run fills the whole image budget.
+
 ## Next
+0. After a few nights: look at which `state` values gone ads get (owner-deleted vs hidden) and at the
+   share of probably_sold that later turns reposted; tune 0004 thresholds.
 1. Re-sweep with the sale-only filter (added after the first run; the first land sweep stored all offer
    types: rows with offer_type_id != 776 stay in the DB but are no longer refreshed).
 2. Pin houses (1406) feature ids from real payloads.

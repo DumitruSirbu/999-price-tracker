@@ -5,7 +5,7 @@
   tracker details [--limit N]   full details for new/changed/missing ads
   tracker images  [--limit N]   download + hash photos for N listings
   tracker dedup                 group reposts into properties (no network)
-  tracker daily                 sweep -> details -> geo -> images -> dedup
+  tracker daily                 sweep -> details -> geo -> images -> dedup -> liquidity log
   tracker probe                 3 requests, to check access and politeness settings
   tracker storage-check         write/read/delete one object in the image store (no 999 traffic)
   tracker upload-local          copy photos from the local dir to S3/R2 (one-off, after switching)
@@ -21,6 +21,7 @@ from . import config, db, queries
 from .client import Blocked, BudgetExhausted, Client
 from .config import Settings
 from .dedup import run_dedup
+from .liquidity import log_liquidity
 from .details import fetch_details, fill_locality_centroids
 from .images import fetch_images
 from .normalize import normalize_advert, normalize_search_ad
@@ -64,7 +65,8 @@ def main(argv=None) -> int:
         if a.command == "dedup":
             rid = db.start_run(conn, "dedup")
             res = run_dedup(conn)
-            db.finish_run(conn, rid, 0, 0, "ok", f"dedup={res}")
+            liq = log_liquidity(conn)
+            db.finish_run(conn, rid, 0, 0, "ok", f"dedup={res} liquidity={liq}")
             log.info("dedup: %s", res)
             return 0
         client = Client(s)
@@ -81,7 +83,7 @@ def main(argv=None) -> int:
                 img_listings = a.limit or -(-s.max_images // s.images_per_listing)
                 note += f"images={fetch_images(conn, client, s, img_listings)} "
             if a.command == "daily":
-                note += f"dedup={run_dedup(conn)}"
+                note += f"dedup={run_dedup(conn)} liquidity={log_liquidity(conn)}"
         except BudgetExhausted as e:
             status, note = "budget", note + str(e)
         except Blocked as e:

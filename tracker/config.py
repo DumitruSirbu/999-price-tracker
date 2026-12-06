@@ -53,6 +53,9 @@ RAIONS = (12900, 12886, 12905, 12910, 12888, 12876, 12879, 12909)
 OFFER_TYPES = tuple(int(x) for x in os.getenv("OFFER_TYPES", "776").split(",") if x.strip())
 # A locality centroid is used for pin-less ads only when learned from at least this many pinned ads.
 CENTROID_MIN_PINS = 5
+# Photos are still fetched for ads removed at most this many days ago, so a repost can be matched and clear a
+# "probably sold" tag (decision 0004). Older removals are likely gone from the CDN too. Same nightly budget.
+REMOVED_PHOTO_WINDOW_DAYS = 14
 
 
 def _f(name: str, default: float, floor: float) -> float:

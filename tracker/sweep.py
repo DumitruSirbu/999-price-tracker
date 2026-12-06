@@ -82,7 +82,7 @@ def upsert_seen(conn, subcat: int, ad: dict, now: datetime) -> str:
     if bumped and result == "same":
         result = "bumped"
     conn.execute(
-        """UPDATE listing SET last_seen_at=%s, removed_at=NULL, title=%s, state=%s,
+        """UPDATE listing SET last_seen_at=%s, removed_at=NULL, missing_since=NULL, title=%s, state=%s,
                price=%s, currency=%s, price_eur=%s, price_mode=%s, reseted_at=COALESCE(%s, reseted_at),
                detail_needed = detail_needed OR %s
            WHERE id=%s""",
@@ -131,11 +131,11 @@ def sweep(conn, client: Client, subcats=config.SUBCATEGORIES) -> dict:
         # Confirmed (or not) by the details step, since paging can miss a few shifted ads.
         if count and len(seen) >= 0.9 * count:
             cur = conn.execute(
-                """UPDATE listing SET detail_needed=true
+                """UPDATE listing SET detail_needed=true, missing_since=COALESCE(missing_since, %s)
                    WHERE subcategory_id=%s AND removed_at IS NULL AND last_seen_at < %s
                      AND in_scope IS NOT FALSE
                      AND (offer_type_id IS NULL OR offer_type_id = ANY(%s))""",
-                (sub, started, list(config.OFFER_TYPES)))
+                (started, sub, started, list(config.OFFER_TYPES)))
             stats["missing"] += cur.rowcount
             conn.commit()
     return stats

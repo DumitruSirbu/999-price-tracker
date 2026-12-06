@@ -12,7 +12,7 @@ so price history survives after 999 hides or deletes ads. Groups reposts of the 
 | `sweep` | Pages through every search result (200 ads/page, 5 raions × 3 categories). Records new ads, price changes, and ads that disappeared. | ~165/day |
 | `details` | One GraphQL call per new/changed/missing ad: all attributes, map pin, seller id, dates, 999's own price history. Confirms removals. | = new ads/day (~300-800) |
 | `images` | Downloads the first 5 photos of each in-radius ad from the CDN, stores a 1024px WebP + perceptual hashes. A photo reused by a repost is downloaded once. | ~5 per new ad |
-| `dedup` | Groups ads into properties: shared photos (pHash) + compatible attributes, or same seller + identical attributes. Manual overrides win. | 0 |
+| `dedup` | Groups ads into properties: shared photos (pHash) + compatible attributes, or same seller + identical attributes. Manual overrides win. Then logs liquidity status changes. | 0 |
 | `daily` | All of the above in order. | |
 
 Data source: 999.md's own (unofficial, undocumented) GraphQL API at `https://999.md/graphql`, verified live 2026-12-05.
@@ -78,7 +78,8 @@ Expected size: ~60–80 KB per stored photo, ~15–20 GB after the backfill, a f
 * `photo`, `listing_photo`: deduplicated photos with pHash/dHash.
 * `property`, `property_link`: repost groups with match evidence.
 * `user_mark`, `match_override`: **dashboard-owned** (favourites, statuses, notes; manual merge/split).
-* Views: `listing_price_summary`, `locality_month_stats` (median price and price per m²/ar by locality and month, one vote per property), `property_timeline`.
+* Views: `listing_price_summary`, `locality_month_stats` (median price and price per m²/ar by locality and month, one vote per property), `property_timeline`, `listing_liquidity` (per ad: active / checking / expired / reposted / probably_sold, days on market, confidence, fast_exit; decision 0004).
+* `liquidity_event`: audit log of every liquidity status change, written by `tracker daily` and `tracker dedup`.
 
 ## Tests
 
