@@ -50,11 +50,14 @@ WITH lp AS (    -- per ad: every EUR price we observed
          (array_agg(l.id ORDER BY (l.removed_at IS NULL AND l.in_scope IS NOT FALSE) DESC, l.last_seen_at DESC, l.id DESC))[1] AS rep_id,
          count(*) AS n_ads, count(*) FILTER (WHERE l.removed_at IS NULL AND l.in_scope IS NOT FALSE) AS n_active,
          min(l.first_seen_at) AS group_first_seen_at, min(l.posted_at) AS group_first_posted_at,
+         max(l.first_seen_at) AS group_last_ad_seen_at,
          max(lp.mx) AS max_eur, min(lp.mn) AS min_eur,
          (array_agg(lp.fst ORDER BY lp.first_at) FILTER (WHERE lp.fst IS NOT NULL))[1] AS first_eur,
          sum(lp.n) AS n_obs, max(lp.last_at) AS last_obs_at
   FROM listing l LEFT JOIN lp ON lp.listing_id = l.id LEFT JOIN lph ON lph.listing_id = l.id
   GROUP BY 1
+), base AS (   -- when tracking of each category started: everything seen in that first sweep is old stock
+  SELECT subcategory_id, min(first_seen_at) AS t0 FROM listing GROUP BY 1
 ), mark AS (    -- the dashboard writes marks on every ad of the group, so they follow ads through dedup
                 -- merges and splits; the most recently updated one wins. Property-level marks are read too.
   SELECT DISTINCT ON (gkey) gkey, favorite, status, note FROM (
@@ -69,8 +72,20 @@ SELECT d.*, g.has_photos, g.cover_listing_id, g.n_ads, g.n_active, g.group_first
        g.max_eur, g.min_eur, g.first_eur, g.n_obs, g.last_obs_at,
        CASE WHEN d.price_eur IS NOT NULL AND g.max_eur > 0
             THEN 1 - d.price_eur / g.max_eur END AS drop_frac,      -- 0.10 = 10% below the group's highest ask
-       COALESCE(mark.favorite, false) AS favorite, mark.status AS mark_status, mark.note AS mark_note
+       COALESCE(mark.favorite, false) AS favorite, mark.status AS mark_status, mark.note AS mark_note,
+       -- NEW = a property (not just an ad id) we first saw after the category's first sweep, i.e. not a repost of
+       -- something we already had. BASELINE_GRACE 24 h: a first sweep can run for hours (the 6 Dec one took 10 h).
+       -- POSTED_TOLERANCE 3 days: if 999's own post date is older than that before we first saw it, the ad existed
+       -- earlier (e.g. a raion we only started sweeping later), so it is not new. posted_at is known once details
+       -- are fetched; before that we trust first_seen.
+       (g.group_first_seen_at > base.t0 + interval '24 hours'
+        AND (g.group_first_posted_at IS NULL
+             OR g.group_first_posted_at >= g.group_first_seen_at - interval '3 days')) AS is_new,
+       -- REPOSTED = a new ad id joined a property we already knew (agency re-publishing the same object)
+       CASE WHEN g.n_ads > 1 AND g.group_last_ad_seen_at > g.group_first_seen_at
+            THEN g.group_last_ad_seen_at END AS reposted_at
 FROM g JOIN dash_listing d ON d.id = g.rep_id
+JOIN base ON base.subcategory_id = d.subcategory_id
 LEFT JOIN mark ON mark.gkey = g.gkey;
 
 -- One row per (month, group) the group was on the market that month, with its last known EUR ask by month end.

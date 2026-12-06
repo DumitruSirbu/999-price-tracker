@@ -25,6 +25,14 @@ after the browser's Basic-auth popup proved easy to dismiss, leaving a bare 401 
 - Never requests 999.md. Photos come from the scraper's stored copies (local dir or R2 public URL).
 - UI language: Romanian, to match the data and 999.md.
 
+- **New vs reposted** (added 2026-12-06, Dima). "Nou" = a PROPERTY first seen more than 24 h after its
+  category's first sweep (everything in the first sweep is existing stock), unless 999's own post date is more
+  than 3 days older than our first sighting (the ad existed before, e.g. a raion added to the sweep later).
+  "Repostat" = a new ad id joined a property we already knew. Chips: Noi 24h / Noi 7 zile / Repostate 7 zile.
+  Push alerts (later): a rule will be a saved filter query string (the same parameters as the listing URL)
+  plus "new or reposted since the last check", evaluated after each daily run. Storing rules needs a new
+  dashboard-owned table, so that step gets its own decision and a CLAUDE.md update.
+
 **Why.** One language and one package for Claude to maintain; one user, so server rendering is plenty and
 every filtered view is a shareable URL. The role makes the "dashboard writes only its two tables" rule
 enforced by Postgres, not by review.

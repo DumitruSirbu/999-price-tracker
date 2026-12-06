@@ -30,6 +30,9 @@ STATUS_MAX_LEN = 40
 NOTE_MAX_LEN = 4000
 QUERY_MAX_LEN = 200
 
+# "Nou" / "Repostat" badges show for this long after the event (days). A week matches checking a few times a week.
+BADGE_DAYS = 7
+
 # Login: how long a session cookie stays valid (days). One user on his own machine; a month avoids re-typing.
 SESSION_DAYS = 30
 # Pause after a wrong password (seconds), so guessing is slow without needing a lockout table.

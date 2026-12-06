@@ -3,6 +3,7 @@
   <div class="thumb">
     {% if r.cover %}<img loading="lazy" src="/photo/{{ r.cover }}" alt="">{% else %}<span class="nophoto">fără foto încă</span>{% endif %}
     {% if r.favorite %}<span class="fav">★</span>{% endif %}
+    {% if r.badge == 'new' %}<span class="badge-new corner">NOU</span>{% elif r.badge == 'repost' %}<span class="badge-repost corner">REPOSTAT</span>{% endif %}
     {% if r.n_ads > 1 %}<span class="badge">{{ r.n_ads }} anunțuri</span>{% endif %}
   </div>
   <div class="body">

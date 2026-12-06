@@ -105,3 +105,10 @@ table.list .tiny .noimg { width:56px; height:42px; border-radius:4px; background
 .gallery .lightbox img { max-width:94vw; max-height:90vh; object-fit:contain; }
 .gallery .lightbox .lb-close { position:absolute; top:12px; right:16px; background:none; border:0; color:#fff; font-size:36px; cursor:pointer; }
 .gallery .lightbox .count { bottom:16px; right:50%; transform:translateX(50%); }
+.chips { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:6px; }
+.chip { border:1px solid var(--line); background:var(--surface); border-radius:14px; padding:3px 12px; color:var(--text); font-size:13px; }
+.chip.on { border-color:var(--accent); background:#eaf3fd; color:var(--accent); font-weight:600; }
+.badge-new, .badge-repost { display:inline-block; font-size:10px; font-weight:700; letter-spacing:.04em; padding:1px 6px; border-radius:8px; }
+.badge-new { background:#008a17; color:#fff; }
+.badge-repost { background:#fff1d6; color:#8a5a00; border:1px solid #f2c46b; }
+.thumb .corner { position:absolute; top:6px; right:6px; }

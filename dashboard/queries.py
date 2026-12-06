@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime, timedelta, timezone
 from dataclasses import dataclass, field
 from typing import Any
 
 from . import config
 
 SORTS = {
-    "new": ("Cele mai noi", "group_first_seen_at DESC, id DESC"),
+    "new": ("Cele mai noi", "GREATEST(group_first_seen_at, reposted_at) DESC, id DESC"),
     "updated": ("Preț schimbat recent", "last_obs_at DESC NULLS LAST, id DESC"),
     "price_asc": ("Preț crescător", "price_eur ASC NULLS LAST, id DESC"),
     "price_desc": ("Preț descrescător", "price_eur DESC NULLS LAST, id DESC"),
@@ -67,7 +68,8 @@ class Filters:
     author: list[str] = field(default_factory=list)
     dist_max: float | None = None
     drop_min_pct: float | None = None
-    new_days: int | None = None
+    new_days: int | None = None        # genuinely new properties first seen in the last N days
+    repost_days: int | None = None     # properties reposted (new ad id, same object) in the last N days
     fav: bool = False
     status: str | None = None
     q: str | None = None
@@ -98,6 +100,7 @@ class Filters:
             dist_max=_num(g("dist_max")),
             drop_min_pct=_int(g("drop_min"), 1, 100),
             new_days=_int(g("new_days"), 1, NEW_DAYS_MAX),
+            repost_days=_int(g("repost_days"), 1, NEW_DAYS_MAX),
             fav=g("fav") == "1",
             status=(g("status") or "").strip()[: config.STATUS_MAX_LEN] or None,
             q=(g("q") or "").strip()[: config.QUERY_MAX_LEN] or None,
@@ -174,8 +177,13 @@ class Filters:
             add("dist_km <= %s", [self.dist_max])
         if self.drop_min_pct is not None:
             add("drop_frac >= %s", [self.drop_min_pct / 100])
-        if self.new_days is not None:
-            add("group_first_seen_at >= now() - make_interval(days => %s)", [self.new_days])
+        if self.new_days is not None and self.repost_days is not None:   # both chips on: either kind
+            add("""((is_new AND group_first_seen_at >= now() - make_interval(days => %s))
+                    OR reposted_at >= now() - make_interval(days => %s))""", [self.new_days, self.repost_days])
+        elif self.new_days is not None:
+            add("is_new AND group_first_seen_at >= now() - make_interval(days => %s)", [self.new_days])
+        elif self.repost_days is not None:
+            add("reposted_at >= now() - make_interval(days => %s)", [self.repost_days])
         if self.photos_only:
             add("has_photos")
         if self.fav:
@@ -218,6 +226,10 @@ def search(conn, f: Filters) -> dict:
         usql, uparams = _join(u.where())
         undecided = conn.execute(f"SELECT count(*) AS n FROM dash_group WHERE {usql} AND in_scope IS NULL",
                                  uparams).fetchone()["n"]
+    badge_since = datetime.now(timezone.utc) - timedelta(days=config.BADGE_DAYS)
+    for r in rows:
+        r["badge"] = ("new" if r["is_new"] and r["group_first_seen_at"] >= badge_since
+                      else "repost" if r["reposted_at"] and r["reposted_at"] >= badge_since else None)
     covers = covers_for(conn, [r["cover_listing_id"] for r in rows])
     for r in rows:
         r["cover"] = covers.get(r["cover_listing_id"])

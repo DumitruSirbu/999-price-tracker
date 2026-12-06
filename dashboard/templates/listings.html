@@ -48,7 +48,8 @@
   <fieldset><legend>Altele</legend>
     <label>Distanța max. de la centru <input name="dist_max" class="short" inputmode="decimal" value="{{ f.dist_max if f.dist_max is not none else '' }}"> km</label>
     <label>Preț scăzut cu cel puțin <input name="drop_min" class="short" inputmode="numeric" value="{{ f.drop_min_pct or '' }}"> %</label>
-    <label>Apărut în ultimele <input name="new_days" class="short" inputmode="numeric" value="{{ f.new_days or '' }}"> zile</label>
+    <label>Nou (nu repostat), ultimele <input name="new_days" class="short" inputmode="numeric" value="{{ f.new_days or '' }}"> zile</label>
+    <label>Repostat, ultimele <input name="repost_days" class="short" inputmode="numeric" value="{{ f.repost_days or '' }}"> zile</label>
     <label><input type="checkbox" name="fav" value="1"{% if f.fav %} checked{% endif %}> doar favorite</label>
     {% if opts.statuses %}<label>Status <select name="status"><option value="">oricare</option>
       {% for st in opts.statuses %}<option{% if st == f.status %} selected{% endif %}>{{ st }}</option>{% endfor %}</select></label>{% endif %}
@@ -64,6 +65,13 @@
   <div class="viewtoggle">
     <a href="{{ qs(view='cards', page=none) }}"{% if f.view == 'cards' %} class="on"{% endif %}>▦ Carduri</a>
     <a href="{{ qs(view='list', page=none) }}"{% if f.view == 'list' %} class="on"{% endif %}>☰ Listă</a>
+  </div>
+  <div class="chips">
+    {% for label, nd, rd in [("🆕 Noi 24h", 1, none), ("🆕 Noi 7 zile", 7, none), ("↻ Repostate 7 zile", none, 7)] %}
+    {% set on = f.new_days == nd and f.repost_days == rd %}
+    <a class="chip{% if on %} on{% endif %}" href="{{ qs(new_days=none, repost_days=none, page=none) if on else qs(new_days=nd, repost_days=rd, page=none) }}">{{ label }}</a>
+    {% endfor %}
+    <span class="hint">„Nou” = obiect apărut prima dată, nu un anunț republicat al unui obiect deja văzut.</span>
   </div>
   <p class="summary"><b>{{ res.total|num }}</b> {{ 'proprietăți' if res.total != 1 else 'proprietate' }}
     {% if res.hidden_no_details %}

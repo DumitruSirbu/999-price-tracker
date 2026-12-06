@@ -141,6 +141,36 @@ def test_location_tree_and_filter(conn):
 
 
 @needs_db
+def test_new_vs_reposted_properties(conn):
+    """Category tracking began with ad 101 (70 days ago). 102 is a repost of 101's flat; 103, 104 are new objects."""
+    q = lambda s: {r["gkey"] for r in queries.search(conn, Filters.parse(QueryParams(s)))["rows"]}
+    assert q("new_days=30") == {2, -104}                    # property 1 is old stock, reposted, NOT new
+    assert q("repost_days=30") == {1}
+    assert q("new_days=30&repost_days=30") == {1, 2, -104}
+    assert q("new_days=5") == set()                         # all first seen 10 days ago
+    from tracker import db as tdb
+    with tdb.connect(URL) as owner:
+        # 999 says 103 was posted 200 days ago: we only just started seeing it (e.g. a raion added later) -> not new
+        owner.execute("UPDATE listing SET posted_at = now() - interval '200 days' WHERE id = 103")
+        owner.execute("UPDATE listing SET first_seen_at = now() - interval '1 hour' WHERE id = 104")
+        owner.commit()
+    assert q("new_days=30") == {-104}
+    rows = {r["gkey"]: r for r in queries.search(conn, Filters.parse(QueryParams("")))["rows"]}
+    assert rows[-104]["badge"] == "new" and rows[1]["badge"] is None    # repost 10 days ago: past BADGE_DAYS
+    assert next(iter(queries.search(conn, Filters.parse(QueryParams("sort=new")))["rows"]))["gkey"] == -104
+
+
+@needs_db
+def test_baseline_sweep_is_not_new(conn):
+    """Everything seen in a category's first sweep (within 24 h of its start) is existing stock."""
+    q = lambda s: {r["gkey"] for r in queries.search(conn, Filters.parse(QueryParams(s)))["rows"]}
+    from tracker import db as tdb
+    with tdb.connect(URL) as owner:   # same first sweep, 2 hours later (first sweeps run for hours)
+        _listing(owner, 108, 9000, sub=1407, first_seen=NOW - timedelta(days=10) + timedelta(hours=2)); owner.commit()
+    assert q("cat=1407&new_days=3650") == set()
+
+
+@needs_db
 def test_detail_filters_report_hidden_ads(conn):
     res = queries.search(conn, Filters.parse(QueryParams("rooms=2")))
     assert [r["gkey"] for r in res["rows"]] == [1]

@@ -11,6 +11,8 @@
   {% if g.first_eur and g.price_eur and g.price_eur > g.first_eur %} · <span>▲ de la {{ g.first_eur|eur }}</span>{% endif %}
   · {{ g.locality or g.region or '?' }}{% if g.sector %}, {{ g.sector }}{% endif %}
   {% if not g.is_active %} · <b>retras</b>{% endif %}
+  {% if g.is_new %} · <span class="badge-new">NOU</span> din {{ g.group_first_seen_at|date }}{% endif %}
+  {% if g.reposted_at %} · <span class="badge-repost">REPOSTAT</span> {{ g.reposted_at|date }}{% endif %}
 </p>
 
 {% if photos %}{% include "_gallery.html" %}
