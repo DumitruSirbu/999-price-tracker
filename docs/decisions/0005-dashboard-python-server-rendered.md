@@ -1,4 +1,4 @@
-# 0004 Dashboard: Python, server-rendered, own views, restricted DB role (2026-12-05)
+# 0005 Dashboard: Python, server-rendered, own views, restricted DB role (2026-12-05)
 
 **Decision.** A FastAPI app in `dashboard/` (same repo and package as the scraper), Jinja2 templates,
 charts drawn as SVG on the server, no JavaScript build. Third docker compose service, bound to

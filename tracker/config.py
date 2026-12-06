@@ -53,6 +53,9 @@ RAIONS = (12900, 12886, 12905, 12910, 12888, 12876, 12879, 12909)
 OFFER_TYPES = tuple(int(x) for x in os.getenv("OFFER_TYPES", "776").split(",") if x.strip())
 # A locality centroid is used for pin-less ads only when learned from at least this many pinned ads.
 CENTROID_MIN_PINS = 5
+# Photos are still fetched for ads removed at most this many days ago, so a repost can be matched and clear a
+# "probably sold" tag (decision 0004). Older removals are likely gone from the CDN too. Same nightly budget.
+REMOVED_PHOTO_WINDOW_DAYS = 14
 
 
 def _f(name: str, default: float, floor: float) -> float:
@@ -76,7 +79,7 @@ class Settings:
     img_max_delay: float = field(default_factory=lambda: _f("IMG_MAX_DELAY_S", 3, IMG_MAX_DELAY_FLOOR_S))
     max_api_requests: int = field(default_factory=lambda: _i("MAX_API_REQUESTS_PER_RUN", 1500, API_REQUESTS_PER_RUN_CEILING))
     max_images: int = field(default_factory=lambda: _i("MAX_IMAGES_PER_RUN", 3000, IMAGES_PER_RUN_CEILING))
-    images_per_listing: int = field(default_factory=lambda: _i("IMAGES_PER_LISTING", 8, 40))
+    images_per_listing: int = field(default_factory=lambda: _i("IMAGES_PER_LISTING", 5, 40))
     image_storage: str = field(default_factory=lambda: os.getenv("IMAGE_STORAGE", "local"))
     image_local_dir: str = field(default_factory=lambda: os.getenv("IMAGE_LOCAL_DIR", "./data/images"))
     s3_endpoint_url: str | None = field(default_factory=lambda: os.getenv("S3_ENDPOINT_URL"))

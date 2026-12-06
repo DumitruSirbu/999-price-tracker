@@ -194,3 +194,82 @@ CREATE OR REPLACE VIEW property_timeline AS
 SELECT l.property_id, p.observed_at, p.price_eur, p.price, p.currency, l.id AS listing_id, p.source
 FROM price_observation p JOIN listing l ON l.id = p.listing_id
 WHERE l.property_id IS NOT NULL;
+
+-- ===== Liquidity: "probabil vândut" (decision 0004, 2026-12-06) =====
+-- First completed sweep that did not see the ad; cleared when it is seen again. Only a completed sweep
+-- (>= 90% of 999's count paged) sets it, and only the details step's per-ad check confirms a removal.
+ALTER TABLE listing ADD COLUMN IF NOT EXISTS missing_since timestamptz;
+CREATE INDEX IF NOT EXISTS listing_missing_idx ON listing (missing_since) WHERE missing_since IS NOT NULL;
+
+-- Audit log: one row each time a listing's computed exit_status or confidence changes (written nightly by
+-- the scraper). Lets you see when a "probably_sold" tag was set and when a later repost cleared it.
+CREATE TABLE IF NOT EXISTS liquidity_event (
+  id              bigserial PRIMARY KEY,
+  listing_id      bigint NOT NULL REFERENCES listing(id),
+  at              timestamptz NOT NULL DEFAULT now(),
+  exit_status     text NOT NULL,
+  confidence      text,
+  days_on_market  int,
+  prev_status     text
+);
+CREATE INDEX IF NOT EXISTS liquidity_event_listing_idx ON liquidity_event (listing_id, at DESC);
+
+-- One row per listing, computed live, so a repost found later clears the tag automatically.
+-- exit_status:
+--   active        on 999 (or not yet confirmed gone)
+--   checking      missing from the last completed sweep, per-ad check not done yet
+--   expired       999 says expired, or it vanished within expiry_margin_days of its expire date
+--   reposted      gone, but the same object (repost grouping) is still listed or came back later
+--   probably_sold gone, no repost found. "Probabil vândut", never "sold": deletion also means withdrawn,
+--                 sold elsewhere, or reposted with different photos.
+-- confidence (probably_sold only):
+--   low     we have no photo hashes for it, so a repost could not have been matched
+--   medium  photos matched-ready, but confirmed gone less than repost_window_days ago (a repost may still appear)
+--   high    photos matched-ready and no repost for repost_window_days
+-- days_on_market = last day seen - 999's posted date (or our first-seen date if unknown).
+-- days_reliable = false when 999's posted date is unknown (only our first-seen date): then days_on_market
+-- may be far too low (the ad can predate the sweep of its raion/category).
+CREATE OR REPLACE VIEW listing_liquidity AS
+WITH p AS (
+  SELECT 30 AS fast_exit_days,       -- Dima, 2026-12-06: gone within 30 days = fast exit
+         14 AS repost_window_days,   -- reposts usually show up within two weeks
+         2  AS expiry_margin_days    -- gone this close to 999's expire date = expired, not removed
+), b AS (
+  SELECT l.id AS listing_id, l.property_id, l.subcategory_id, l.region, l.locality, l.sector, l.in_scope,
+         l.price_eur, l.posted_at, l.first_seen_at, l.last_seen_at, l.missing_since, l.removed_at,
+         l.state, l.expire_at,
+         COALESCE(l.posted_at, l.first_seen_at) AS listed_at,
+         (l.posted_at IS NOT NULL) AS days_reliable,
+         EXISTS (SELECT 1 FROM listing_photo lp JOIN photo ph ON ph.id = lp.photo_id
+                 WHERE lp.listing_id = l.id AND ph.phash IS NOT NULL) AS matchable,
+         l.property_id IS NOT NULL AND EXISTS (
+           SELECT 1 FROM listing m
+           WHERE m.property_id = l.property_id AND m.id <> l.id
+             AND m.in_scope IS NOT FALSE                  -- out-of-scope rows are never refreshed
+             AND ((m.removed_at IS NULL AND m.missing_since IS NULL)  -- confirmed still listed
+                  OR m.first_seen_at > l.last_seen_at)) AS reposted,  -- or came back after this one went
+         p.*
+  FROM listing l CROSS JOIN p
+), s AS (
+  SELECT b.*,
+         GREATEST(0, (b.last_seen_at::date - b.listed_at::date))::int AS days_on_market,
+         CASE
+           WHEN b.removed_at IS NULL AND b.missing_since IS NOT NULL THEN 'checking'
+           WHEN b.removed_at IS NULL THEN 'active'
+           WHEN b.state = 'EXPIRED' OR b.last_seen_at BETWEEN b.expire_at - b.expiry_margin_days * interval '1 day'
+                                                          AND b.expire_at + b.expiry_margin_days * interval '1 day'
+                THEN 'expired'
+           WHEN b.reposted THEN 'reposted'
+           ELSE 'probably_sold'
+         END AS exit_status
+  FROM b
+)
+SELECT listing_id, property_id, subcategory_id, region, locality, sector, in_scope, price_eur,
+       posted_at, first_seen_at, last_seen_at AS last_seen_on_999, missing_since, removed_at, state,
+       days_on_market, days_reliable, exit_status,
+       CASE WHEN exit_status <> 'probably_sold' THEN NULL
+            WHEN NOT matchable THEN 'low'
+            WHEN now() - removed_at < repost_window_days * interval '1 day' THEN 'medium'
+            ELSE 'high' END AS confidence,
+       (exit_status = 'probably_sold' AND days_on_market < fast_exit_days) AS fast_exit
+FROM s;

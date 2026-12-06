@@ -50,6 +50,16 @@ def save_advert(conn, n: dict, now: datetime) -> None:
                      "VALUES (%s,%s,%s,%s,%s,'detail')", (n["id"], now, n["price"], n["currency"], price_eur))
 
 
+def save_gone_details(conn, n: dict, now: datetime) -> None:
+    """A gone ad that 999 still returns: fill only columns we don't have yet. Its payload may be stripped
+    (shape unseen live), so it never overwrites what we stored while it was public, adds no price point and
+    leaves scope alone."""
+    sets = ", ".join(f"{c}=COALESCE({c}, %({c})s)" for c in COLS if c != "state")
+    params = {c: n[c] for c in COLS} | {"id": n["id"], "features": Jsonb(n["features"]), "now": now}
+    conn.execute(f"""UPDATE listing SET {sets}, features=COALESCE(features, %(features)s),
+                         detail_fetched_at=COALESCE(detail_fetched_at, %(now)s) WHERE id=%(id)s""", params)
+
+
 def removed_state(ad: dict | None) -> str:
     """999 keeps state=AD_STATE_PUBLIC on expired ads (seen live on a 2017-expired ad); only isExpired tells."""
     if not ad:
@@ -62,7 +72,8 @@ def removed_state(ad: dict | None) -> str:
 def fetch_details(conn, client: Client, salt: str, limit: int) -> dict:
     ids = [r["id"] for r in conn.execute(
         """SELECT id FROM listing WHERE detail_needed AND in_scope IS NOT FALSE
-           ORDER BY (detail_fetched_at IS NULL) DESC, first_seen_at DESC LIMIT %s""", (limit,))]
+           ORDER BY (missing_since IS NOT NULL AND removed_at IS NULL) DESC,  -- removal checks first: time-sensitive
+                    (detail_fetched_at IS NULL) DESC, first_seen_at DESC LIMIT %s""", (limit,))]
     stats = {"fetched": 0, "removed": 0}
     for lid in ids:
         try:
@@ -79,11 +90,19 @@ def fetch_details(conn, client: Client, salt: str, limit: int) -> dict:
         ad = data.get("advert")
         now = datetime.now(timezone.utc)
         if not ad or ad.get("isExpired") or ad.get("state") not in (None, "AD_STATE_PUBLIC"):
+            if ad:  # 999 still returns the gone ad: keep its details (posted date, photos) if they parse
+                try:
+                    save_gone_details(conn, normalize_advert(ad, salt), now)
+                except Exception as e:  # noqa: BLE001 - unexpected shape on a gone ad: keep what we had
+                    conn.rollback()
+                    log.warning("advert %s (gone): details not saved: %r", lid, e)
             conn.execute("UPDATE listing SET removed_at=COALESCE(removed_at,%s), detail_needed=false, state=%s "
                          "WHERE id=%s", (now, removed_state(ad), lid))
             stats["removed"] += 1
         else:
             save_advert(conn, normalize_advert(ad, salt), now)
+            # still public on 999 (missing from search only by paging shift or a filter change): not gone
+            conn.execute("UPDATE listing SET missing_since=NULL WHERE id=%s", (lid,))
             stats["fetched"] += 1
         conn.commit()
     return stats
