@@ -72,3 +72,5 @@ materialize `dash_group_month`.
     property chart appears only once a price actually changed; trends draw a line only from the second month
     with enough properties, and say so until then.
   - Numbers use the decimal comma (12,8 km), as in the design and in Romanian.
+
+- **Login**: the password and session-key parts above are superseded by decision 0007 (2026-12-06).

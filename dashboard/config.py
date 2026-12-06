@@ -45,8 +45,31 @@ BADGE_DAYS = 7
 
 # Login: how long a session cookie stays valid (days). One user on his own machine; a month avoids re-typing.
 SESSION_DAYS = 30
-# Pause after a wrong password (seconds), so guessing is slow without needing a lockout table.
+# Pause after a wrong password (seconds), so each guess costs time.
 LOGIN_FAIL_DELAY_S = 1.0
+# Lockout (dashboard/auth.py Throttle): this many wrong passwords (count) within LOGIN_WINDOW_S (seconds)
+# lock logins for LOGIN_LOCKOUT_S (seconds). 5 covers typos; 15 min makes guessing hopeless (~480 tries/day).
+LOGIN_MAX_FAILURES = 5
+LOGIN_WINDOW_S = 900
+LOGIN_LOCKOUT_S = 900
+# Password hash (scrypt, stdlib). n = 2**15, r = 8, p = 1: ~32 MiB and ~0.1 s per check, the cost a login can
+# afford; it makes an offline guess from a leaked .env as slow. Salt 16 bytes, hash 32 bytes.
+SCRYPT_LOG_N = 15
+SCRYPT_R = 8
+SCRYPT_P = 1
+SCRYPT_SALT_BYTES = 16
+SCRYPT_DKLEN = 32
+SCRYPT_MAXMEM_BYTES = 64 * 1024 * 1024   # hashlib's default cap (32 MiB) is just below what n=2**15, r=8 needs
+# What parse_hash accepts from .env (anything else: the app refuses to start). log2 n from 10 (too weak below:
+# ~1 ms per guess) to 22; r up to 32 and p up to 16 (no sane hash uses more); salt and digest at least 16 bytes.
+# The memory check against SCRYPT_MAXMEM_BYTES (128*r*n bytes) is the tighter limit in practice.
+SCRYPT_LOG_N_MIN = 10
+SCRYPT_LOG_N_MAX = 22
+SCRYPT_R_MAX = 32
+SCRYPT_P_MAX = 16
+SCRYPT_MIN_BYTES = 16
+# Shortest password `dashboard hash-password` accepts (characters).
+PASSWORD_MIN_LEN = 12
 
 SUBCATEGORIES = {1404: "Apartamente", 1406: "Case", 1407: "Terenuri"}
 LAND = 1407
@@ -63,6 +86,9 @@ AD_URL = "https://999.md/ro/{id}"   # link only; the dashboard itself never requ
 class Settings:
     database_url: str = field(default_factory=lambda: os.getenv(
         "DATABASE_URL", "postgresql://tracker:tracker@localhost:5433/tracker"))
+    # Preferred: DASHBOARD_PASSWORD_HASH, made by `dashboard hash-password` (the password itself is then stored
+    # nowhere). DASHBOARD_PASSWORD (plain text) still works so an existing .env keeps logging in; hash wins.
+    password_hash: str = field(default_factory=lambda: os.getenv("DASHBOARD_PASSWORD_HASH", "").strip())
     password: str = field(default_factory=lambda: os.getenv("DASHBOARD_PASSWORD", ""))
     user: str = field(default_factory=lambda: os.getenv("DASHBOARD_USER", "dima"))
     image_storage: str = field(default_factory=lambda: os.getenv("IMAGE_STORAGE", "local"))

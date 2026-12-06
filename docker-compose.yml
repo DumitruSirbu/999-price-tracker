@@ -38,7 +38,7 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    env_file: .env                   # needs DASHBOARD_PASSWORD; refuses to start without it
+    env_file: .env                   # needs DASHBOARD_PASSWORD_HASH (`dashboard hash-password`); refuses to start without it
     environment:
       DATABASE_URL: postgresql://tracker:tracker@db:5432/tracker
       IMAGE_LOCAL_DIR: /app/data/images

@@ -25,6 +25,9 @@ Hard rules:
 - Never weaken the politeness floors in tracker/config.py, never add concurrency, proxies, IP rotation or
   anti-bot evasion. If 999 starts blocking, slow down or stop and tell Dima.
 - Never store raw phone numbers. Only salted hashes.
+- Dashboard login (decision 0007): one account; the password belongs in .env only as DASHBOARD_PASSWORD_HASH
+  (scrypt, `dashboard hash-password`); plain DASHBOARD_PASSWORD is deprecated but still accepted. .env stays
+  git-ignored. Never log or print a password, never derive the session key from .env, never weaken the lockout.
 - The dashboard may write only to user_mark and match_override; the scraper never writes those.
 - Schema changes must be additive and idempotent (tracker/schema.sql is re-run by `tracker init`).
 - The dashboard (dashboard/, decision 0005) lists and aggregates through its own dash_ views, reads scraper tables

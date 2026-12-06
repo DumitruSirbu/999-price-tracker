@@ -47,6 +47,6 @@ _Last updated: 2026-12-06_
 3. Check what `advert` returns for a deleted / never-existing id (very high id).
 4. Look at the first dedup results by hand; tune thresholds; record in docs/decisions/.
 5. Schedule daily run (launchd). Decide on R2 vs local images.
-6. Dashboard: run it on the Mac (`docker compose up -d --build dashboard`, set DASHBOARD_PASSWORD in .env),
+6. Dashboard: run it on the Mac (`docker compose up -d --build dashboard`, set DASHBOARD_PASSWORD_HASH in .env via `dashboard hash-password`),
    check pages against real data. Ideas not built: map view (needs OSM tiles), saved searches with
    "new matches" alerts, comparing a property to its locality's median.
