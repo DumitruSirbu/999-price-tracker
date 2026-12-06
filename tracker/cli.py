@@ -4,6 +4,7 @@
   tracker sweep                 daily price/new/removed sweep (~165 requests)
   tracker details [--limit N]   full details for new/changed/missing ads
   tracker images  [--limit N]   download + hash photos for N listings
+  tracker scrub-phones          mask phone numbers already stored in titles/bodies (one-off, no network)
   tracker dedup                 group reposts into properties (no network)
   tracker daily                 sweep -> details -> geo -> images -> dedup -> liquidity log
   tracker probe                 3 requests, to check access and politeness settings
@@ -30,7 +31,7 @@ from .sweep import sweep
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="tracker")
-    ap.add_argument("command", choices=["init", "sweep", "details", "images", "dedup", "daily", "probe", "storage-check", "upload-local"])
+    ap.add_argument("command", choices=["init", "sweep", "details", "images", "dedup", "daily", "probe", "storage-check", "upload-local", "scrub-phones"])
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--subcat", type=int, action="append", help="limit sweep to these subcategories")
     ap.add_argument("-v", "--verbose", action="store_true")
@@ -61,6 +62,10 @@ def main(argv=None) -> int:
         if a.command == "upload-local":
             from .images import upload_local_to_s3
             log.info("upload-local: %s", upload_local_to_s3(conn, s))
+            return 0
+        if a.command == "scrub-phones":
+            from .privacy import scrub_phones
+            log.info("scrub-phones: %s", scrub_phones(conn))
             return 0
         if a.command == "dedup":
             rid = db.start_run(conn, "dedup")
