@@ -36,8 +36,16 @@ WITH lp AS (    -- per ad: every EUR price we observed
   SELECT listing_id, max(price_eur) AS mx, min(price_eur) AS mn, min(observed_at) AS first_at,
          (array_agg(price_eur ORDER BY observed_at))[1] AS fst, count(*) AS n, max(observed_at) AS last_at
   FROM price_observation WHERE price_eur IS NOT NULL GROUP BY listing_id
+), lph AS (    -- ads with at least one photo the scraper stored
+  SELECT DISTINCT lp.listing_id FROM listing_photo lp JOIN photo ph ON ph.id = lp.photo_id
+  WHERE ph.storage_key IS NOT NULL
 ), g AS (
   SELECT COALESCE(l.property_id, -l.id) AS gkey,
+         bool_or(lph.listing_id IS NOT NULL) AS has_photos,
+         -- ad whose first photo is the group's cover: prefer the representative, but any ad with photos will do
+         (array_agg(l.id ORDER BY lph.listing_id IS NOT NULL DESC,
+                    (l.removed_at IS NULL AND l.in_scope IS NOT FALSE) DESC, l.last_seen_at DESC, l.id DESC))[1]
+           AS cover_listing_id,
          -- the ad that represents the group: an active one, most recently seen
          (array_agg(l.id ORDER BY (l.removed_at IS NULL AND l.in_scope IS NOT FALSE) DESC, l.last_seen_at DESC, l.id DESC))[1] AS rep_id,
          count(*) AS n_ads, count(*) FILTER (WHERE l.removed_at IS NULL AND l.in_scope IS NOT FALSE) AS n_active,
@@ -45,7 +53,7 @@ WITH lp AS (    -- per ad: every EUR price we observed
          max(lp.mx) AS max_eur, min(lp.mn) AS min_eur,
          (array_agg(lp.fst ORDER BY lp.first_at) FILTER (WHERE lp.fst IS NOT NULL))[1] AS first_eur,
          sum(lp.n) AS n_obs, max(lp.last_at) AS last_obs_at
-  FROM listing l LEFT JOIN lp ON lp.listing_id = l.id
+  FROM listing l LEFT JOIN lp ON lp.listing_id = l.id LEFT JOIN lph ON lph.listing_id = l.id
   GROUP BY 1
 ), mark AS (    -- the dashboard writes marks on every ad of the group, so they follow ads through dedup
                 -- merges and splits; the most recently updated one wins. Property-level marks are read too.
@@ -57,7 +65,7 @@ WITH lp AS (    -- per ad: every EUR price we observed
       FROM user_mark um JOIN listing l ON l.id = um.listing_id
   ) m ORDER BY gkey, updated_at DESC
 )
-SELECT d.*, g.n_ads, g.n_active, g.group_first_seen_at, g.group_first_posted_at,
+SELECT d.*, g.has_photos, g.cover_listing_id, g.n_ads, g.n_active, g.group_first_seen_at, g.group_first_posted_at,
        g.max_eur, g.min_eur, g.first_eur, g.n_obs, g.last_obs_at,
        CASE WHEN d.price_eur IS NOT NULL AND g.max_eur > 0
             THEN 1 - d.price_eur / g.max_eur END AS drop_frac,      -- 0.10 = 10% below the group's highest ask

@@ -345,6 +345,23 @@ def test_gallery_stored_photos_first_else_999_in_browser(conn):
     assert f'/photo/{KEY}' in c.get("/?view=list").text                    # list thumbnail
 
 
+@needs_db
+def test_photos_only_filter_and_group_cover(conn):
+    from tracker import db as tdb
+    with tdb.connect(URL) as owner:   # the photo is on the OLD ad 101 of property 1, not on its representative 102
+        ph = owner.execute("INSERT INTO photo (source_name, storage_key) VALUES ('p.jpg', %s) RETURNING id",
+                           (KEY,)).fetchone()["id"]
+        owner.execute("INSERT INTO listing_photo (listing_id, photo_id, position) VALUES (101, %s, 0)", (ph,))
+        owner.execute("INSERT INTO photo (source_name, failed) VALUES ('broken.jpg', true)")   # no storage_key
+        owner.execute("""INSERT INTO listing_photo (listing_id, photo_id, position)
+                         SELECT 103, id, 0 FROM photo WHERE source_name = 'broken.jpg'""")
+        owner.commit()
+    rows = queries.search(conn, Filters.parse(QueryParams("photos=1")))["rows"]
+    assert [r["gkey"] for r in rows] == [1]          # 103's only photo failed to download: not "with photos"
+    assert rows[0]["cover"] == KEY                    # cover found on another ad of the property
+    assert queries.search(conn, Filters.parse(QueryParams("")))["total"] == 3
+
+
 def test_plain_text_errors_declare_utf8():
     from fastapi.testclient import TestClient
     from dashboard.app import create_app

@@ -96,3 +96,4 @@ table.list tr { scroll-margin-top: 100px; }
 .gallery .thumbs img { height:64px; width:86px; object-fit:cover; border-radius:4px; cursor:pointer; opacity:.6; border:2px solid transparent; flex:none; }
 .gallery .thumbs img.on { opacity:1; border-color:var(--accent); }
 table.list .tiny .noimg { width:56px; height:42px; border-radius:4px; background:#eee; display:flex; align-items:center; justify-content:center; color:#bbb; font-size:18px; }
+.photosonly { font-weight:600; }

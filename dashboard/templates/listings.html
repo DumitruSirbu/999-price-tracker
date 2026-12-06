@@ -7,6 +7,7 @@
   <input type="hidden" name="cat" value="{{ f.cat }}">
   <input type="hidden" name="view" value="{{ f.view }}">
   <input type="search" name="q" value="{{ f.q or '' }}" placeholder="Caută în text (ex. autonomă)">
+  <label class="photosonly"><input type="checkbox" name="photos" value="1"{% if f.photos_only %} checked{% endif %}> 📷 doar cu poze</label>
   {% include "_loctree.html" %}
 
   <fieldset><legend>Preț, €</legend>

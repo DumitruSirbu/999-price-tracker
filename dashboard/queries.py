@@ -73,6 +73,7 @@ class Filters:
     q: str | None = None
     sort: str = "new"
     page: int = 1
+    photos_only: bool = False
     view: str = "cards"          # cards | list
 
     @classmethod
@@ -102,6 +103,7 @@ class Filters:
             q=(g("q") or "").strip()[: config.QUERY_MAX_LEN] or None,
             sort=g("sort") if g("sort") in SORTS else "new",
             page=_int(g("page"), 1, config.MAX_PAGE) or 1,
+            photos_only=g("photos") == "1",
             view="cards" if g("view") == "cards" else "list",   # list is the default (Dima)
         )
         return f
@@ -174,6 +176,8 @@ class Filters:
             add("drop_frac >= %s", [self.drop_min_pct / 100])
         if self.new_days is not None:
             add("group_first_seen_at >= now() - make_interval(days => %s)", [self.new_days])
+        if self.photos_only:
+            add("has_photos")
         if self.fav:
             add("favorite")
         if self.status:
@@ -214,9 +218,9 @@ def search(conn, f: Filters) -> dict:
         usql, uparams = _join(u.where())
         undecided = conn.execute(f"SELECT count(*) AS n FROM dash_group WHERE {usql} AND in_scope IS NULL",
                                  uparams).fetchone()["n"]
-    covers = covers_for(conn, [r["id"] for r in rows])
+    covers = covers_for(conn, [r["cover_listing_id"] for r in rows])
     for r in rows:
-        r["cover"] = covers.get(r["id"])
+        r["cover"] = covers.get(r["cover_listing_id"])
     return {"total": total, "rows": rows, "hidden_no_details": hidden, "undecided": undecided}
 
 
