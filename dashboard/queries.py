@@ -432,37 +432,50 @@ def parse_ad_ref(text: str) -> int | None:
 
 # ---------- trends ----------
 
-def trend(conn, cat: int, localities: list[str]) -> dict:
-    """Median ask and median EUR per unit per month, per chosen locality ('' = all localities together)."""
-    agg = """SELECT {key} AS loc, month, count(*) AS n,
-                    percentile_cont(0.5) WITHIN GROUP (ORDER BY price_eur) AS median_eur,
-                    percentile_cont(0.5) WITHIN GROUP (ORDER BY eur_per_unit) AS median_unit
-             FROM dash_group_month WHERE subcategory_id = %s AND offer_type_id = %s {cond}
-             GROUP BY 1, month ORDER BY 1, month"""
-    if localities:
-        rows = conn.execute(agg.format(key="locality", cond="AND locality = ANY(%s)"),
-                            (cat, config.OFFER_SALE, localities)).fetchall()
-    else:
-        rows = conn.execute(agg.format(key="''", cond=""), (cat, config.OFFER_SALE)).fetchall()
-    out: dict[str, list] = {loc: [] for loc in (localities or [""])}
-    for r in rows:
-        out.setdefault(r["loc"], []).append(r)
+def trend_series(f: "Filters") -> list[tuple[str, str, list]]:
+    """Each checked raion, locality or sector of the location tree becomes one line on the trend chart
+    (label, sql, params), at most config.TREND_MAX_SERIES. Nothing checked = one line for everything."""
+    out = []
+    for r in f.region:
+        out.append((r, "region = %s", [r]))
+    for v in f.locality:
+        if LOC_SEP in v:
+            reg, loc = v.split(LOC_SEP, 1)
+            out.append((loc, "region = %s AND locality = %s", [reg, loc]))
+        else:
+            out.append((v, "locality = %s", [v]))
+    for sc in f.sector:
+        out.append((sc, "sector = %s", [sc]))
+    return out[: config.TREND_MAX_SERIES] or [("Toate localitățile", "true", [])]
+
+
+def trend(conn, cat: int, series: list[tuple[str, str, list]]) -> dict:
+    """Median ask and median EUR per unit per month for each series."""
+    out = {}
+    for label, cond, params in series:
+        out[label] = conn.execute(
+            f"""SELECT month, count(*) AS n,
+                       percentile_cont(0.5) WITHIN GROUP (ORDER BY price_eur) AS median_eur,
+                       percentile_cont(0.5) WITHIN GROUP (ORDER BY eur_per_unit) AS median_unit,
+                       count(eur_per_unit) AS n_unit
+                FROM dash_group_month WHERE subcategory_id = %s AND offer_type_id = %s AND {cond}
+                GROUP BY month ORDER BY month""", [cat, config.OFFER_SALE, *params]).fetchall()
     return out
 
 
 def locality_table(conn, cat: int) -> list[dict]:
     """Current month, per locality: on-market count and medians, plus the same 3 and 12 months ago."""
     return conn.execute(
-        """WITH m AS (SELECT locality, month, count(*) AS n,
+        """WITH m AS (SELECT region, locality, month, count(*) AS n,
                              percentile_cont(0.5) WITHIN GROUP (ORDER BY price_eur) AS med,
                              percentile_cont(0.5) WITHIN GROUP (ORDER BY eur_per_unit) AS med_unit
                       FROM dash_group_month WHERE subcategory_id = %s AND offer_type_id = %s
-                      GROUP BY locality, month),
+                      GROUP BY region, locality, month),
                 cur AS (SELECT max(month) AS mo FROM m)
-           SELECT a.locality, a.n, a.med, a.med_unit,
+           SELECT a.region, a.locality, a.n, a.med, a.med_unit,
                   b.med_unit AS med_unit_3m, c.med_unit AS med_unit_12m
            FROM m a CROSS JOIN cur
-           LEFT JOIN m b ON b.locality IS NOT DISTINCT FROM a.locality AND b.month = (cur.mo - interval '3 months')::date
-           LEFT JOIN m c ON c.locality IS NOT DISTINCT FROM a.locality AND c.month = (cur.mo - interval '12 months')::date
+           LEFT JOIN m b ON b.region IS NOT DISTINCT FROM a.region AND b.locality IS NOT DISTINCT FROM a.locality AND b.month = (cur.mo - interval '3 months')::date
+           LEFT JOIN m c ON c.region IS NOT DISTINCT FROM a.region AND c.locality IS NOT DISTINCT FROM a.locality AND c.month = (cur.mo - interval '12 months')::date
            WHERE a.month = cur.mo
            ORDER BY a.n DESC, a.locality""", (cat, config.OFFER_SALE)).fetchall()

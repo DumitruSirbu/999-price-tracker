@@ -23,8 +23,8 @@ MAX_PHOTOS_PER_PROPERTY = 24
 MAX_CHART_SERIES = 8
 # A trend point needs at least this many properties (count) in the month, or its median is noise.
 TREND_MIN_SAMPLE = 5
-# Localities compared on one trend chart (count): 3 colours stay distinguishable for colour-blind readers.
-TREND_MAX_LOCALITIES = 3
+# Lines compared on one trend chart (count): 3 colours stay distinguishable for colour-blind readers.
+TREND_MAX_SERIES = 3
 # Length caps on what you type (characters): status label, note, search box.
 STATUS_MAX_LEN = 40
 NOTE_MAX_LEN = 4000

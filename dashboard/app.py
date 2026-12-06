@@ -244,24 +244,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/trends", response_class=HTMLResponse)
     def trends(request: Request):
-        qp = request.query_params
-        cat = queries._int(qp.get("cat"), 0, queries.CAT_ID_MAX)
-        cat = cat if cat in config.SUBCATEGORIES else 1404
-        locs = [x for x in qp.getlist("locality") if x][: config.TREND_MAX_LOCALITIES]
+        f = queries.Filters.parse(request.query_params)
         with db() as conn:
-            data = queries.trend(conn, cat, locs)
-            table = queries.locality_table(conn, cat)
-        unit = "ar" if cat == config.LAND else "m²"
-        mk = lambda key: [{"name": k or "Toate localitățile",
-                           "points": [(r["month"], r[key]) for r in rows
-                                      if r["n"] >= config.TREND_MIN_SAMPLE]} for k, rows in data.items()]
+            if "cat" not in request.query_params:
+                f.cat = queries.busiest_category(conn)
+            picked = len(f.region) + len(f.locality) + len(f.sector)
+            series = queries.trend_series(f)
+            data = queries.trend(conn, f.cat, series)
+            table = queries.locality_table(conn, f.cat)
+            opts = {"tree": queries.location_tree(conn, f.cat)}
+        unit = "ar" if f.cat == config.LAND else "m²"
+        mk = lambda key: [{"name": k, "points": [(r["month"], r[key]) for r in rows
+                                                  if r["n"] >= config.TREND_MIN_SAMPLE]} for k, rows in data.items()]
         mlabel = lambda t: t.strftime("%m.%Y")
         return tpl.TemplateResponse(request, "trends.html", {
-            "cat": cat, "locs": locs, "data": data, "table": table, "unit": unit,
+            "f": f, "cat": f.cat, "opts": opts, "data": data, "table": table, "unit": unit,
+            "picked": picked, "dropped": max(0, picked - config.TREND_MAX_SERIES),
             "chart_price": charts.line_chart(mk("median_eur"), x_label=mlabel, title="Preț median"),
             "chart_unit": charts.line_chart(mk("median_unit"), x_label=mlabel, title=f"€/{unit} median"),
-            "min_n": config.TREND_MIN_SAMPLE, "max_locs": config.TREND_MAX_LOCALITIES,
-            "series_colors": charts.SERIES})
+            "min_n": config.TREND_MIN_SAMPLE, "max_series": config.TREND_MAX_SERIES,
+            "series_colors": charts.SERIES, "tree_cascade": False,
+            "tree_title": f"Compară (bifează până la {config.TREND_MAX_SERIES})"})
 
     store = {}
 

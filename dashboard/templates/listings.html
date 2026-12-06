@@ -9,6 +9,7 @@
   <input type="search" name="q" value="{{ f.q or '' }}" placeholder="Caută în text (ex. autonomă)">
   <label class="photosonly"><input type="checkbox" name="photos" value="1"{% if f.photos_only %} checked{% endif %}> 📷 doar cu poze</label>
   {% include "_loctree.html" %}
+  <p class="hint">Bifează un raion ca să iei toate satele lui, sau deschide ▾ și alege doar unele. Caută fără diacritice (ex. „rascani”).</p>
 
   <fieldset><legend>Preț, €</legend>
     <input name="price_min" inputmode="numeric" value="{{ f.price_min|int if f.price_min is not none else '' }}" placeholder="de la">

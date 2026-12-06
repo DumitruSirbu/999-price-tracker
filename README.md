@@ -117,7 +117,8 @@ docker compose up -d --build dashboard        # then open http://localhost:8999,
 * **Property page**: photo gallery (arrows, ← → keys, thumbnails; photos the scraper stored, read from R2 with its
   credentials, or for ads not stored yet your browser loads them from 999's CDN; `PHOTO_FALLBACK_999=0` turns that off), price history of every ad of the property, 999's own history, details, your
   favourite/status/note, and "same object" / "not the same object" fixes (applied at the next scraper run).
-* **Trends**: monthly median ask and €/m² per locality (stock on the market, one vote per property).
+* **Trends**: monthly median ask and €/m² (stock on the market, one vote per property). Pick up to 3 raions,
+  villages or Chișinău sectors from the same location tree to compare them as lines.
 
 Until the scraper has fetched details for an ad, only its price and locality are known: filters on rooms, area
 etc. say how many ads they had to hide for that reason. The dashboard never contacts 999.md; it writes only

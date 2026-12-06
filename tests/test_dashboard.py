@@ -52,6 +52,13 @@ def test_location_filter_is_an_or_across_tree_levels():
     assert only_sector[2] is True                          # sector alone needs details
 
 
+def test_trend_series_one_line_per_checked_box():
+    f = Filters.parse(QueryParams("region=Ialoveni&locality=Chișinău mun.::Durlești&sector=Botanica&sector=Centru"))
+    labels = [x[0] for x in queries.trend_series(f)]
+    assert labels == ["Ialoveni", "Durlești", "Botanica"]          # capped at TREND_MAX_SERIES
+    assert queries.trend_series(Filters.parse(QueryParams("")))[0][0] == "Toate localitățile"
+
+
 def test_parse_ad_ref():
     assert queries.parse_ad_ref("https://999.md/ro/98765432") == 98765432
     assert queries.parse_ad_ref("98765432") == 98765432
@@ -214,10 +221,13 @@ def test_app_pages_auth_and_csrf(conn, monkeypatch, tmp_path):
     assert c.get("/", auth=("u", "wrong"), follow_redirects=False).status_code == 303
     assert c.post("/g/1/mark", data={"favorite": "1"}).status_code == 401
     c.auth = ("u", "pw")
-    for path in ("/", "/?cat=1407", "/?rooms=2&sort=drop", "/p/1", "/trends", "/trends?cat=1404&locality=Chișinău"):
+    for path in ("/", "/?cat=1407", "/?rooms=2&sort=drop", "/p/1", "/trends", "/trends?cat=1404&locality=Chișinău",
+                 "/trends?cat=1404&region=Chișinău mun.&locality=Chișinău mun.::Chișinău"):
         r = c.get(path)
         assert r.status_code == 200, path
     assert "ascunse" in c.get("/?rooms=2").text
+    tr = c.get("/trends?cat=1404&region=Chișinău mun.").text
+    assert 'data-cascade="0"' in tr and "Compară" in tr     # trends reuse the tree, without parent->child ticks
     land_only = c.get("/")                      # no cat given: opens the busiest category, in list view
     assert '<table class="list">' in land_only.text
     assert c.get("/a/101", follow_redirects=False).headers["location"] == "/p/1"

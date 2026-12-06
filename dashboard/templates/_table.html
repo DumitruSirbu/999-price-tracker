@@ -2,11 +2,11 @@
 {% if res.rows %}
 <table class="list">
   <thead><tr>
-    <th title="Favorit">★</th><th></th><th>Preț</th><th>€/{{ 'ar' if land else 'm²' }}</th>
+    <th title="Click pe ☆ ca să marchezi ca favorit (se salvează imediat)">★</th><th></th><th>Preț</th><th>€/{{ 'ar' if land else 'm²' }}</th>
     {% if f.cat == 1404 %}<th>Cam.</th>{% endif %}
     {% if not land %}<th>m²</th>{% endif %}{% if f.cat != 1404 %}<th>ari</th>{% endif %}
     {% if f.cat == 1404 %}<th>Etaj</th>{% endif %}
-    <th>Localitate</th><th>km</th><th>Din</th><th>Status</th><th>Notă</th>
+    <th>Localitate</th><th>km</th><th>Din</th><th title="Statusul tău pentru acest obiect; alegerea se salvează imediat">Status ⓘ</th><th>Notă</th>
   </tr></thead>
   <tbody>
   {% for r in res.rows %}

@@ -1,7 +1,8 @@
 {# Location tree like 999.md: raion > locality > sector. Checking a parent checks its children. #}
 {% set sel_loc = f.locality %}
-<details class="checks loctree" open>
-  <summary>Localitate{% if f.region or f.locality or f.sector %} ({{ (f.region|length) + (f.locality|length) + (f.sector|length) }}){% endif %}</summary>
+{% set cascade = tree_cascade if tree_cascade is defined else true %}
+<details class="checks loctree" open data-cascade="{{ '1' if cascade else '0' }}">
+  <summary>{{ tree_title if tree_title is defined else 'Localitate' }}{% if f.region or f.locality or f.sector %} ({{ (f.region|length) + (f.locality|length) + (f.sector|length) }}){% endif %}</summary>
   <input type="search" class="locsearch" placeholder="Căutare" autocomplete="off">
   <div class="scroll tall">
   {% for reg in opts.tree %}
@@ -15,7 +16,7 @@
       <div class="kids">
       {% for loc in reg.localities %}
         {% set key = reg.region ~ '::' ~ loc.locality %}
-        {% set loc_on = reg_on or key in sel_loc or loc.locality in sel_loc %}
+        {% set loc_on = (cascade and reg_on) or key in sel_loc or loc.locality in sel_loc %}
         <div class="node lvl1">
           <div class="row">
             <label><input type="checkbox" name="locality" value="{{ key }}"{% if loc_on %} checked{% endif %}> {{ loc.locality }}</label>
@@ -26,7 +27,7 @@
           <div class="kids">
           {% for sc in loc.sectors %}
             <div class="node lvl2"><div class="row">
-              <label><input type="checkbox" name="sector" value="{{ sc.sector }}"{% if loc_on or sc.sector in f.sector %} checked{% endif %}> {{ sc.sector }}</label>
+              <label><input type="checkbox" name="sector" value="{{ sc.sector }}"{% if (cascade and loc_on) or sc.sector in f.sector %} checked{% endif %}> {{ sc.sector }}</label>
               <span class="muted">{{ sc.n }}</span>
             </div></div>
           {% endfor %}
@@ -42,10 +43,12 @@
 <script>
 (function () {
   const root = document.currentScript.previousElementSibling;
+  const cascade = root.dataset.cascade === '1';   // trends: every box is its own line, no parent/child link
   const kidsBoxes = n => [...n.querySelectorAll(':scope > .kids input[type=checkbox]')];
   const own = n => n.querySelector(':scope > .row input[type=checkbox]');
   // Parent -> all children
   root.addEventListener('change', e => {
+    if (!cascade) return;
     const node = e.target.closest('.node');
     if (!node || e.target !== own(node)) return;
     kidsBoxes(node).forEach(c => { c.checked = e.target.checked; c.indeterminate = false; });
@@ -58,9 +61,9 @@
     const all = direct.every(c => c.checked), some = direct.some(c => c.checked || c.indeterminate);
     own(node).checked = all; own(node).indeterminate = !all && some;
   }
-  [...root.querySelectorAll('.node')].reverse().forEach(n => { if (n.querySelector(':scope > .kids')) sync(n); });
+  if (cascade) [...root.querySelectorAll('.node')].reverse().forEach(n => { if (n.querySelector(':scope > .kids')) sync(n); });
   // A checked parent covers its children: don't also submit them (shorter URLs, same result)
-  root.closest('form').addEventListener('submit', () => {
+  if (cascade) root.closest('form').addEventListener('submit', () => {
     root.querySelectorAll('.node').forEach(n => {
       if (own(n).checked) kidsBoxes(n).forEach(c => c.disabled = true);
       if (own(n).indeterminate) own(n).disabled = true;
@@ -69,7 +72,7 @@
   // Expand / collapse; open branches that have something checked
   root.querySelectorAll('.tog').forEach(b => b.addEventListener('click', () => b.closest('.node').classList.toggle('open')));
   root.querySelectorAll('.node').forEach(n => {
-    if (n.querySelector(':scope > .kids input:checked') && !own(n).checked) n.classList.add('open');
+    if (n.querySelector(':scope > .kids input:checked') && (!cascade || !own(n).checked)) n.classList.add('open');
   });
   if (root.querySelectorAll('.lvl0').length === 1) root.querySelector('.lvl0').classList.add('open');
   // Search: show matches and their parents, open everything while searching
