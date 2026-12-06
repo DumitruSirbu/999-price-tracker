@@ -12,6 +12,10 @@ load_dotenv()
 PAGE_SIZE = 48
 # Deepest page we serve (pages). Past this, narrowing the filters is the answer; it bounds OFFSET cost.
 MAX_PAGE = 200
+# Browser cache lifetime for a stored photo (seconds). Keys are content hashes, so a key never changes content.
+PHOTO_CACHE_S = 31536000
+# 999 CDN photo URL, used only as an <img src> in your browser (see Settings.photo_fallback_999).
+PHOTO_999_URL = "https://i.simpalsmedia.com/999.md/BoardImages/900x900/{name}"
 # Photos shown on a property page (count). The scraper stores at most 8 per ad, a group rarely has > 3 ads.
 MAX_PHOTOS_PER_PROPERTY = 24
 # Lines on one price-history chart (ads). Past 8 the colours stop being distinguishable; the rest are
@@ -48,3 +52,6 @@ class Settings:
     image_local_dir: str = field(default_factory=lambda: os.getenv("IMAGE_LOCAL_DIR", "./data/images"))
     # Public base URL of the R2/S3 bucket (only when IMAGE_STORAGE=s3), e.g. https://img.example.com
     photo_public_base_url: str = field(default_factory=lambda: os.getenv("PHOTO_PUBLIC_BASE_URL", "").rstrip("/"))
+    # Property page only: for ads whose photos the scraper has not stored yet, let the BROWSER load them from 999's
+    # CDN (like opening the ad on 999). The dashboard server itself never requests 999. 0 turns it off.
+    photo_fallback_999: bool = field(default_factory=lambda: os.getenv("PHOTO_FALLBACK_999", "1") != "0")

@@ -294,6 +294,57 @@ def test_list_view_quick_marks_keep_other_fields(conn):
     assert r.headers["location"] == "/#g1" and not queries.group_summary(conn, 1)["favorite"]
 
 
+KEY = "ab/" + "ab" * 32 + ".webp"
+
+
+def test_photo_proxy_reads_private_r2(monkeypatch):
+    """IMAGE_STORAGE=s3 without a public URL: the dashboard reads R2 with the scraper's credentials."""
+    from fastapi.testclient import TestClient
+    import tracker.images
+    from dashboard.app import create_app
+    from dashboard.config import Settings
+
+    class FakeStorage:
+        def __init__(self, _s): pass
+        def get(self, key):
+            if key == KEY:
+                return b"RIFFwebp"
+            raise Exception("An error occurred (NoSuchKey) when calling the GetObject operation")
+    monkeypatch.setattr(tracker.images, "Storage", FakeStorage)
+    c = TestClient(create_app(Settings(password="pw", user="u", image_storage="s3", photo_public_base_url="")))
+    c.auth = ("u", "pw")
+    r = c.get(f"/photo/{KEY}")
+    assert r.status_code == 200 and r.content == b"RIFFwebp" and r.headers["content-type"] == "image/webp"
+    assert "immutable" in r.headers["cache-control"]
+    assert c.get("/photo/cd/" + "cd" * 32 + ".webp").status_code == 404     # missing: 404, not a 500 page
+    assert c.get("/photo/../secrets.webp").status_code == 404
+
+
+@needs_db
+def test_gallery_stored_photos_first_else_999_in_browser(conn):
+    from fastapi.testclient import TestClient
+    from tracker import db as tdb
+    from dashboard.app import create_app
+    from dashboard.config import Settings
+    with tdb.connect(URL) as owner:
+        owner.execute("""UPDATE listing SET features = '{"14": {"value": ["aa11.jpg", "../../etc.jpg", "bb22.jpg"]}}'
+                         WHERE id = 103""")
+        ph = owner.execute("INSERT INTO photo (source_name, storage_key) VALUES ('x.jpg', %s) RETURNING id",
+                           (KEY,)).fetchone()["id"]
+        owner.execute("INSERT INTO listing_photo (listing_id, photo_id, position) VALUES (102, %s, 0)", (ph,))
+        owner.commit()
+    c = TestClient(create_app(Settings(database_url=URL, password="pw", user="u")))
+    c.auth = ("u", "pw")
+    stored = c.get("/p/1").text
+    assert f'src="/photo/{KEY}"' in stored and "simpalsmedia" not in stored and 'class="gallery"' in stored
+    fallback = c.get("/p/2").text
+    assert "BoardImages/900x900/aa11.jpg" in fallback and "bb22.jpg" in fallback and "etc.jpg" not in fallback
+    off = TestClient(create_app(Settings(database_url=URL, password="pw", user="u", photo_fallback_999=False)))
+    off.auth = ("u", "pw")
+    assert "simpalsmedia" not in off.get("/p/2").text
+    assert f'/photo/{KEY}' in c.get("/?view=list").text                    # list thumbnail
+
+
 def test_plain_text_errors_declare_utf8():
     from fastapi.testclient import TestClient
     from dashboard.app import create_app

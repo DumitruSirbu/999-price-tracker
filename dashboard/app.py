@@ -5,6 +5,7 @@ import asyncio
 import base64
 import hashlib
 import hmac
+import logging
 import re
 import secrets
 import time
@@ -13,7 +14,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -22,6 +23,7 @@ from .config import Settings
 from .db import connect
 
 HERE = Path(__file__).parent
+log = logging.getLogger("dashboard")
 PHOTO_KEY_RE = re.compile(r"^[0-9a-f]{2}/[0-9a-f]{64}\.webp$")   # the scraper's storage_key shape
 COOKIE = "dash_session"
 PUBLIC_PATHS = ("/login", "/static/")   # reachable without a session
@@ -164,7 +166,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ids = [a["id"] for a in ads]
             extra = queries.group_detail_extra(conn, g["id"])
             obs = queries.observations(conn, ids)
-            photos = queries.photos(conn, ids)
+            stored = queries.photos(conn, ids)
+            photos = [{"src": f"/photo/{k}", "stored": True} for k in stored]
+            if not photos and s.photo_fallback_999:
+                photos = [{"src": config.PHOTO_999_URL.format(name=n), "stored": False}
+                          for n in queries.photo_names_999(conn, g["id"])]
             ovr = queries.overrides(conn, ids)
             ev = queries.link_evidence(conn, ids)
         now = datetime.now(timezone.utc)
@@ -257,19 +263,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "min_n": config.TREND_MIN_SAMPLE, "max_locs": config.TREND_MAX_LOCALITIES,
             "series_colors": charts.SERIES})
 
+    store = {}
+
+    def _s3():
+        if "c" not in store:   # one client per process, created on first photo
+            from tracker.config import Settings as TS
+            from tracker.images import Storage
+            store["c"] = Storage(TS())
+        return store["c"]
+
     @app.get("/photo/{key:path}")
     def photo(key: str):
         if not PHOTO_KEY_RE.match(key):
             raise HTTPException(404)
+        cache = {"Cache-Control": f"private, max-age={config.PHOTO_CACHE_S}, immutable"}
         if s.image_storage == "s3":
-            if not s.photo_public_base_url:
-                raise HTTPException(404, "PHOTO_PUBLIC_BASE_URL not set")
-            return RedirectResponse(f"{s.photo_public_base_url}/{key}", status_code=302)
+            if s.photo_public_base_url:
+                return RedirectResponse(f"{s.photo_public_base_url}/{key}", status_code=302)
+            # Private bucket (R2): read it with the scraper's credentials and pass it through.
+            try:
+                data = _s3().get(key)
+            except Exception as e:   # NoSuchKey, auth, network: no photo rather than a 500 page
+                if "NoSuchKey" not in type(e).__name__ + str(e):
+                    log.warning("photo %s: %s", key, e)
+                raise HTTPException(404)
+            return Response(data, media_type="image/webp", headers=cache)
         path = Path(s.image_local_dir) / key
         if not path.is_file():
             raise HTTPException(404)
-        return FileResponse(path, media_type="image/webp",
-                            headers={"Cache-Control": "private, max-age=31536000, immutable"})
+        return FileResponse(path, media_type="image/webp", headers=cache)
 
     @app.get("/healthz")
     def healthz():

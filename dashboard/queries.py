@@ -324,6 +324,18 @@ def photos(conn, ids: list[int]) -> list[str]:
     return [r["storage_key"] for r in rows]
 
 
+PHOTO_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,100}$")   # 999 filenames are hex + extension; reject anything else
+
+
+def photo_names_999(conn, listing_id: int) -> list[str]:
+    """The ad's own photo filenames from its details (feature 14). Untrusted: only safe names pass."""
+    row = conn.execute("SELECT features->'14'->'value' AS v FROM listing WHERE id = %s", (listing_id,)).fetchone()
+    v = row["v"] if row else None
+    if not isinstance(v, list):
+        return []
+    return [n for n in v if isinstance(n, str) and PHOTO_NAME_RE.match(n)][: config.MAX_PHOTOS_PER_PROPERTY]
+
+
 def overrides(conn, ids: list[int]) -> list[dict]:
     return conn.execute(
         "SELECT listing_a, listing_b, same, created_at FROM match_override "

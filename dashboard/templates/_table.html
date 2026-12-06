@@ -19,7 +19,7 @@
         <button class="star{% if r.favorite %} on{% endif %}" type="submit" title="{{ 'Scoate din favorite' if r.favorite else 'Adaugă la favorite' }}">{{ '★' if r.favorite else '☆' }}</button>
       </form>
     </td>
-    <td class="tiny">{% if r.cover %}<a href="{{ url }}"><img loading="lazy" src="/photo/{{ r.cover }}" alt=""></a>{% endif %}</td>
+    <td class="tiny"><a href="{{ url }}">{% if r.cover %}<img loading="lazy" src="/photo/{{ r.cover }}" alt="">{% else %}<span class="noimg" title="Poze nedescărcate încă">▢</span>{% endif %}</a></td>
     <td class="num"><a href="{{ url }}"><b>{{ r.price_eur|eur }}</b></a>
       {% if r.drop_frac and r.drop_frac >= 0.01 %}<br><span class="drop">▼ {{ (r.drop_frac*100)|round|int }}%</span>{% endif %}
       {% if r.n_ads > 1 %}<br><span class="small muted">{{ r.n_ads }} anunțuri</span>{% endif %}</td>

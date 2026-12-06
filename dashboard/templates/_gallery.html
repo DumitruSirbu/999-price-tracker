@@ -1,0 +1,42 @@
+{# Photo gallery: big photo, arrows, thumbnails; keys ← → ; click the big photo to open it full size. #}
+<div class="gallery" data-n="{{ photos|length }}">
+  <div class="stage">
+    <a class="full" href="{{ photos[0].src }}" target="_blank" rel="noopener"><img class="main" src="{{ photos[0].src }}" alt="Poza 1"></a>
+    {% if photos|length > 1 %}
+    <button type="button" class="nav prev" aria-label="Poza anterioară">‹</button>
+    <button type="button" class="nav next" aria-label="Poza următoare">›</button>
+    {% endif %}
+    <span class="count"><span class="i">1</span> / {{ photos|length }}</span>
+    {% if not photos[0].stored %}<span class="src999" title="Scraperul nu a salvat încă pozele acestui anunț; browserul tău le încarcă de pe 999.md">de pe 999.md</span>{% endif %}
+  </div>
+  {% if photos|length > 1 %}
+  <div class="thumbs">
+    {% for p in photos %}<img loading="lazy" src="{{ p.src }}" data-i="{{ loop.index0 }}" class="{% if loop.first %}on{% endif %}" alt="Poza {{ loop.index }}">{% endfor %}
+  </div>
+  {% endif %}
+</div>
+<script>
+(function () {
+  const g = document.currentScript.previousElementSibling;
+  const thumbs = [...g.querySelectorAll('.thumbs img')];
+  const main = g.querySelector('img.main'), full = g.querySelector('a.full'), idx = g.querySelector('.count .i');
+  const srcs = thumbs.length ? thumbs.map(t => t.getAttribute('src')) : [main.getAttribute('src')];
+  let i = 0;
+  function show(n) {
+    i = (n + srcs.length) % srcs.length;
+    main.src = srcs[i]; full.href = srcs[i]; idx.textContent = i + 1;
+    thumbs.forEach((t, k) => t.classList.toggle('on', k === i));
+    if (thumbs[i]) thumbs[i].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  thumbs.forEach(t => t.addEventListener('click', () => show(+t.dataset.i)));
+  const prev = g.querySelector('.prev'), next = g.querySelector('.next');
+  if (prev) prev.addEventListener('click', () => show(i - 1));
+  if (next) next.addEventListener('click', () => show(i + 1));
+  document.addEventListener('keydown', e => {
+    if (e.target.closest('input, textarea, select')) return;
+    if (e.key === 'ArrowLeft') show(i - 1);
+    if (e.key === 'ArrowRight') show(i + 1);
+  });
+  main.addEventListener('error', () => { main.alt = 'Poza nu se poate încărca'; });
+})();
+</script>

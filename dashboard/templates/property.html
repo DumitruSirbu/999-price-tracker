@@ -13,9 +13,8 @@
   {% if not g.is_active %} · <b>retras</b>{% endif %}
 </p>
 
-{% if photos %}
-<div class="photos">{% for k in photos %}<a href="/photo/{{ k }}" target="_blank"><img loading="lazy" src="/photo/{{ k }}" alt=""></a>{% endfor %}</div>
-{% else %}<p class="muted">Pozele nu sunt descărcate încă de scraper. Le vezi pe 999.md (link mai jos).</p>{% endif %}
+{% if photos %}{% include "_gallery.html" %}
+{% else %}<p class="muted">Nu sunt poze încă (detaliile anunțului nu sunt descărcate). Le vezi pe 999.md, linkul e mai jos.</p>{% endif %}
 
 <div class="two">
 <section>
