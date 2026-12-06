@@ -48,7 +48,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     tpl = Jinja2Templates(directory=HERE / "templates")
     tpl.env.filters.update(eur=charts.eur, num=_fmt_num, date=_fmt_date)
-    tpl.env.globals.update(SUBCATEGORIES=config.SUBCATEGORIES, AD_URL=config.AD_URL, LAND=config.LAND)
+    # Cache-busting: the browser keeps style.css; a new version must get a new URL or new pages render unstyled.
+    static_v = hashlib.sha256((HERE / "static" / "style.css").read_bytes()).hexdigest()[:10]
+    tpl.env.globals.update(SUBCATEGORIES=config.SUBCATEGORIES, AD_URL=config.AD_URL, LAND=config.LAND,
+                           STATIC_V=static_v)
     expected = "Basic " + base64.b64encode(f"{s.user}:{s.password}".encode()).decode()
     # Session cookies are signed with a key derived from the password: changing DASHBOARD_PASSWORD logs
     # everyone out. Cookie value = "<expiry unix s>.<hmac>".

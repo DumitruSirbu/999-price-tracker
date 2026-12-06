@@ -1,5 +1,6 @@
 """Dashboard tests. Pure-Python parts always run; database parts need TEST_DATABASE_URL (drops the schema!)."""
 import base64
+import re
 import os
 from datetime import datetime, timedelta, timezone
 
@@ -347,6 +348,9 @@ def test_gallery_stored_photos_first_else_999_in_browser(conn):
     c.auth = ("u", "pw")
     stored = c.get("/p/1").text
     assert f'src="/photo/{KEY}"' in stored and "simpalsmedia" not in stored and 'class="gallery"' in stored
+    assert 'class="lightbox"' in stored
+    # a stale cached style.css made the gallery render as a plain pile of photos: the URL must carry a version
+    assert re.search(r'href="/static/style\.css\?v=[0-9a-f]{10}"', stored)
     fallback = c.get("/p/2").text
     assert "BoardImages/900x900/aa11.jpg" in fallback and "bb22.jpg" in fallback and "etc.jpg" not in fallback
     off = TestClient(create_app(Settings(database_url=URL, password="pw", user="u", photo_fallback_999=False)))

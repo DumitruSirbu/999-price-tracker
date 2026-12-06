@@ -1,13 +1,20 @@
 {# Photo gallery: big photo, arrows, thumbnails; keys ← → ; click the big photo to open it full size. #}
 <div class="gallery" data-n="{{ photos|length }}">
   <div class="stage">
-    <a class="full" href="{{ photos[0].src }}" target="_blank" rel="noopener"><img class="main" src="{{ photos[0].src }}" alt="Poza 1"></a>
+    <a class="full" href="{{ photos[0].src }}" title="Ecran complet"><img class="main" src="{{ photos[0].src }}" alt="Poza 1"></a>
     {% if photos|length > 1 %}
     <button type="button" class="nav prev" aria-label="Poza anterioară">‹</button>
     <button type="button" class="nav next" aria-label="Poza următoare">›</button>
     {% endif %}
     <span class="count"><span class="i">1</span> / {{ photos|length }}</span>
     {% if not photos[0].stored %}<span class="src999" title="Scraperul nu a salvat încă pozele acestui anunț; browserul tău le încarcă de pe 999.md">de pe 999.md</span>{% endif %}
+  </div>
+  <div class="lightbox" hidden>
+    <img alt="">
+    <button type="button" class="lb-close" aria-label="Închide">×</button>
+    {% if photos|length > 1 %}<button type="button" class="nav prev" aria-label="Poza anterioară">‹</button>
+    <button type="button" class="nav next" aria-label="Poza următoare">›</button>{% endif %}
+    <span class="count"><span class="i">1</span> / {{ photos|length }}</span>
   </div>
   {% if photos|length > 1 %}
   <div class="thumbs">
@@ -19,23 +26,40 @@
 (function () {
   const g = document.currentScript.previousElementSibling;
   const thumbs = [...g.querySelectorAll('.thumbs img')];
-  const main = g.querySelector('img.main'), full = g.querySelector('a.full'), idx = g.querySelector('.count .i');
+  const main = g.querySelector('img.main'), full = g.querySelector('a.full');
+  const lb = g.querySelector('.lightbox'), lbImg = lb.querySelector('img');
   const srcs = thumbs.length ? thumbs.map(t => t.getAttribute('src')) : [main.getAttribute('src')];
   let i = 0;
   function show(n) {
     i = (n + srcs.length) % srcs.length;
-    main.src = srcs[i]; full.href = srcs[i]; idx.textContent = i + 1;
+    main.src = srcs[i]; full.href = srcs[i]; lbImg.src = srcs[i];
+    g.querySelectorAll('.count .i').forEach(e => e.textContent = i + 1);
     thumbs.forEach((t, k) => t.classList.toggle('on', k === i));
     if (thumbs[i]) thumbs[i].scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   thumbs.forEach(t => t.addEventListener('click', () => show(+t.dataset.i)));
-  const prev = g.querySelector('.prev'), next = g.querySelector('.next');
-  if (prev) prev.addEventListener('click', () => show(i - 1));
-  if (next) next.addEventListener('click', () => show(i + 1));
+  g.querySelectorAll('.prev').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); show(i - 1); }));
+  g.querySelectorAll('.next').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); show(i + 1); }));
+  // Full screen: click the big photo; Esc, × or a click on the dark background closes it
+  const open = () => { lbImg.src = srcs[i]; lb.hidden = false; document.body.style.overflow = 'hidden'; };
+  const close = () => { lb.hidden = true; document.body.style.overflow = ''; };
+  full.addEventListener('click', e => { e.preventDefault(); open(); });
+  lb.querySelector('.lb-close').addEventListener('click', close);
+  lb.addEventListener('click', e => { if (e.target === lb) close(); });
+  // Swipe on touch screens
+  let x0 = null;
+  [g.querySelector('.stage'), lb].forEach(el => {
+    el.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
+    el.addEventListener('touchend', e => {
+      if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null;
+      if (Math.abs(dx) > 40) show(dx < 0 ? i + 1 : i - 1);
+    });
+  });
   document.addEventListener('keydown', e => {
     if (e.target.closest('input, textarea, select')) return;
     if (e.key === 'ArrowLeft') show(i - 1);
     if (e.key === 'ArrowRight') show(i + 1);
+    if (e.key === 'Escape') close();
   });
   main.addEventListener('error', () => { main.alt = 'Poza nu se poate încărca'; });
 })();
