@@ -1,4 +1,4 @@
-<!doctype html>
+{% from "_icons.html" import i, logo %}<!doctype html>
 <html lang="ro">
 <head>
 <meta charset="utf-8">
@@ -6,15 +6,20 @@
 <title>Autentificare · 999 tracker</title>
 <link rel="stylesheet" href="/static/style.css?v={{ STATIC_V }}">
 </head>
-<body>
+<body class="loginpage">
 <main class="login">
-  <h1>999 tracker</h1>
-  {% if error %}<p class="flash err">{{ error }}</p>{% endif %}
-  <form method="post" action="/login">
+  <div class="brand">{{ logo(40) }}<span>999 tracker</span></div>
+  <h1>Intră în cont</h1>
+  {% if error %}<p class="alert" role="alert">{{ i('alert') }}<span>{{ error }}</span></p>{% endif %}
+  <form method="post" action="/login"{% if error %} class="invalid"{% endif %}>
     <input type="hidden" name="next" value="{{ next }}">
-    <label>Utilizator <input name="user" value="dima" autocomplete="username" required></label>
-    <label>Parolă <input name="password" type="password" autocomplete="current-password" autofocus required></label>
-    <button type="submit">Intră</button>
+    <label class="flabel" for="user">Utilizator</label>
+    <input id="user" name="user" value="{{ user or 'dima' }}" autocomplete="username" required>
+    <label class="flabel" for="password">Parolă</label>
+    <span class="pwd"><input id="password" name="password" type="password" autocomplete="current-password" autofocus required>
+      <button type="button" class="iconbtn" aria-label="Arată parola" onclick="const p=document.getElementById('password');p.type=p.type==='password'?'text':'password';this.setAttribute('aria-label',p.type==='password'?'Arată parola':'Ascunde parola')">{{ i('eye') }}</button></span>
+    <label class="check"><input type="checkbox" name="remember" value="1"{% if remember %} checked{% endif %}> Ține-mă conectat pe acest dispozitiv</label>
+    <button type="submit" class="btn primary block">Intră</button>
   </form>
   <p class="muted small">Parola este linia DASHBOARD_PASSWORD din fișierul .env al proiectului.</p>
 </main>

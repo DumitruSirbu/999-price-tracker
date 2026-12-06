@@ -516,3 +516,151 @@ def test_land_purpose_from_feature_or_title(conn):
     assert "(1 ascunse acum)" in page                                       # ad 112, purpose unknown
     trend_cell = lambda qs: re.search(r"<td>(\d+)</td><td>[^<]*€", c.get("/trends?" + qs).text).group(1)
     assert trend_cell("cat=1407") == "2" and trend_cell("cat=1407&lot_set=1") == "6"   # app passes the purposes
+
+
+# ---------- redesign (2026-12-06) ----------
+
+def test_price_chart_axis_spans_at_least_a_tenth_of_the_price():
+    from dashboard import charts
+    svg = charts.line_chart([{"name": "a", "points": [(NOW - timedelta(days=9), 129001), (NOW, 129000)]}])
+    ticks = [float(t.replace(" ", "").replace("€", "")) for t in re.findall(r'class="tick"[^>]*>([\d ]+ €)<', svg)]
+    assert max(ticks) - min(ticks) >= 12900          # >= 10% of the price: a 1 € change is not a cliff
+
+
+def test_numbers_use_romanian_decimal_comma():
+    from dashboard.app import _fmt_num
+    assert _fmt_num(12.84, 1) == "12,8" and _fmt_num(129000) == "129 000" and _fmt_num(None) == "–"
+
+
+def _client(**kw):
+    from fastapi.testclient import TestClient
+    from dashboard.app import create_app
+    from dashboard.config import Settings
+    c = TestClient(create_app(Settings(database_url=URL, password="pw", user="u", **kw)))
+    c.auth = ("u", "pw")
+    return c
+
+
+@needs_db
+def test_login_remember_me_controls_cookie_lifetime(conn):
+    from dashboard import config
+    from dashboard.app import COOKIE
+    c = _client()
+    c.auth = None
+    short = c.post("/login", data={"user": "u", "password": "pw"}, follow_redirects=False)
+    hdr = short.headers["set-cookie"]
+    assert "Max-Age" not in hdr                                   # dies with the browser
+    exp = int(short.cookies[COOKIE].split(".")[0])
+    assert abs(exp - (NOW.timestamp() + config.SESSION_SHORT_HOURS * 3600)) < 120
+    long = c.post("/login", data={"user": "u", "password": "pw", "remember": "1"}, follow_redirects=False)
+    assert f"Max-Age={config.SESSION_DAYS * 86400}" in long.headers["set-cookie"]
+    bad = c.post("/login", data={"user": "u", "password": "x"})
+    assert bad.status_code == 401 and "nu sunt corecte" in bad.text and 'value="u"' in bad.text
+
+
+@needs_db
+def test_preview_count_and_mark_from_the_list(conn):
+    c = _client()
+    pv = c.get("/g/1/preview?back=/%3Fcat%3D1404")
+    assert pv.status_code == 200 and "72 000 €" in pv.text and "<html" not in pv.text   # a fragment, not a page
+    assert c.get("/g/999/preview").status_code == 404
+    assert c.get("/count?cat=1404").json()["n"] == queries.search(conn, Filters.parse(QueryParams("cat=1404")))["total"]
+    assert c.get("/count?cat=1404&rooms=1").json()["n"] == 1
+    # the preview's form keeps you on the list, on the row
+    r = c.post("/g/1/mark", data={"status": "sunat", "note": "n", "back": "/?cat=1404"}, follow_redirects=False)
+    assert r.headers["location"] == "/?cat=1404#g1"
+    g = queries.group_summary(conn, 1)
+    assert g["mark_status"] == "sunat" and g["mark_note"] == "n" and not g["favorite"]
+    r = c.post("/g/1/mark", data={"status": "sunat", "back": "//evil.example"}, follow_redirects=False)
+    assert r.headers["location"] == "/#g1"
+    page = c.get("/?cat=1404&sel=1")
+    assert 'id="preview"' in page.text and "Deschide proprietatea" in page.text
+
+
+@needs_db
+def test_favourites_board_includes_status_without_star(conn):
+    queries.save_mark(conn, [103], False, "respins", None)           # rejected, never starred
+    queries.save_mark(conn, [101, 102], True, None, None)            # starred, no status yet
+    queries.save_mark(conn, [106], True, "de văzut", None)           # land
+    keys = lambda rows: {r["gkey"] for r in rows}
+    assert keys(queries.my_list(conn, None)) == {1, 2, -106}
+    assert keys(queries.my_list(conn, 1407)) == {-106}
+    assert queries.nav_counts(conn)["mine"] == 3
+    c = _client()
+    page = c.get("/favorite").text
+    assert "Respins" in page and "Fără status" in page and 'id="g2"' in page and 'id="g1"' in page
+    assert 'id="g1"' not in c.get("/favorite?cat=1407").text
+    queries.save_mark(conn, [101, 102, 103, 106], False, None, None)
+    assert "Nu ai favorite încă" in c.get("/favorite").text
+
+
+@needs_db
+def test_sidebar_counts_match_the_unfiltered_lists(conn):
+    n = queries.nav_counts(conn)
+    for cat in (1404, 1407):
+        assert n[cat] == queries.search(conn, Filters.parse(QueryParams(f"cat={cat}&lot_set=1")))["total"], cat
+    assert '<span class="count">3</span>' in _client().get("/?cat=1404").text
+
+
+@needs_db
+def test_peer_comparison_needs_enough_neighbours_and_excludes_itself(conn):
+    from dashboard import config
+    from tracker import db as tdb
+    g = queries.group_summary(conn, 2)                   # 50 000 € in Chișinău; peers: property 1, ad 104
+    assert queries.peer_medians(conn, g) is None          # 2 peers < PEER_MIN_SAMPLE
+    with tdb.connect(URL) as owner:
+        for k in range(config.PEER_MIN_SAMPLE):
+            _listing(owner, 200 + k, 100000 + k * 1000)
+        owner.commit()
+    p = queries.peer_medians(conn, g)
+    # peers 60k, 72k, 100k..104k -> median 101 000; with itself (50 000) it would be 100 500
+    assert p["n"] == config.PEER_MIN_SAMPLE + 2 and p["med"] == 101000
+    assert "Față de apartamentele din Chișinău" in _client().get("/p/2").text
+
+
+@needs_db
+def test_property_price_history_shows_chart_only_after_a_change(conn):
+    c = _client()
+    assert "Nicio schimbare de preț" in c.get("/p/2").text                 # one price, ever
+    p1 = c.get("/p/1").text                                                 # 80 000 then 72 000
+    assert "Nicio schimbare de preț" not in p1 and '<svg class="chart"' in p1
+
+
+@needs_db
+def test_trends_first_month_explains_the_missing_line(conn):
+    from dashboard import config
+    from tracker import db as tdb
+    c = _client()
+    page = c.get("/trends?cat=1404").text          # fixture: no month has TREND_MIN_SAMPLE properties
+    assert "Evoluția apare din luna a doua" in page and "Preț median cerut" in page
+    with tdb.connect(URL) as owner:                # enough stock last month and this month: a line
+        for k in range(config.TREND_MIN_SAMPLE):
+            _listing(owner, 300 + k, 90000 + k * 1000, first_seen=NOW - timedelta(days=40))
+        owner.commit()
+    page = c.get("/trends?cat=1404").text
+    assert "Evoluția apare din luna a doua" not in page and 'aria-label="Evoluția prețului median"' in page
+
+
+def test_static_assets_ship_with_the_package():
+    import tomllib
+    from pathlib import Path
+    root = Path(__file__).parent.parent
+    data = tomllib.loads((root / "pyproject.toml").read_text())["tool"]["setuptools"]["package-data"]["dashboard"]
+    assert "static/fonts/*" in data and "static/*" in data
+    css = (root / "dashboard/static/style.css").read_text()
+    for font in re.findall(r"url\(/static/(fonts/[^)]+)\)", css):
+        assert (root / "dashboard/static" / font).is_file(), font
+    assert "googleapis" not in css and "gstatic" not in css           # nothing loads from outside
+
+
+def test_side_panels_scroll_inside_and_fit_the_window():
+    """Dima, 2026-12-06: the preview's status and note were cut off below the window. The checked browser
+    behaviour (Playwright, demo data) rests on these rules; this guards them against a careless CSS edit."""
+    from pathlib import Path
+    root = Path(__file__).parent.parent / "dashboard/static"
+    css = re.sub(r"\s+", " ", (root / "style.css").read_text())
+    assert re.search(r"\.preview \{[^}]*min-height:0;[^}]*overflow-y:auto", css)
+    assert re.search(r"\.drawer form \{[^}]*flex:1; min-height:0", css)
+    assert re.search(r"\.drawerbody \{[^}]*overflow-y:auto[^}]*min-height:0", css)
+    js = (root / "app.js").read_text()
+    assert "window.innerHeight - top - 16" in js and "pn.style.maxHeight" in js

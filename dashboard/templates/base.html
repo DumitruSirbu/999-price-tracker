@@ -1,21 +1,54 @@
-<!doctype html>
+{% from "_icons.html" import i, logo %}<!doctype html>
 <html lang="ro">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}999 tracker{% endblock %}</title>
 <link rel="stylesheet" href="/static/style.css?v={{ STATIC_V }}">
+<script src="/static/app.js?v={{ STATIC_V }}" defer></script>
 </head>
-<body>
-<header class="top">
-  <a class="brand" href="/">999 tracker</a>
-  <nav>
-    {% for id, name in SUBCATEGORIES.items() %}<a href="/?cat={{ id }}">{{ name }}</a>{% endfor %}
-    <a href="/?fav=1&amp;cat={{ (f.cat if f is defined else 1404) }}">★ Favorite</a>
-    <a href="/trends">Tendințe</a>
+<body class="{% block bodyclass %}{% endblock %}">
+{% set section = section if section is defined else '' %}
+<div class="shell">
+<aside class="side">
+  <a class="brand" href="/">{{ logo() }}<span>999 tracker</span></a>
+  <nav aria-label="Navigare principală">
+    <div class="navgroup"><div class="navlabel">Căutare</div>
+      {% for id, name in SUBCATEGORIES.items() %}
+      <a class="navitem{% if section == id %} on{% endif %}" href="/?cat={{ id }}"{% if section == id %} aria-current="page"{% endif %}>
+        {{ i(CAT_ICON[id]) }}<span class="grow">{{ name }}</span><span class="count">{{ (nav.get(id) or 0)|num }}</span></a>
+      {% endfor %}
+    </div>
+    <div class="navgroup"><div class="navlabel">Lista mea</div>
+      <a class="navitem{% if section == 'fav' %} on{% endif %}" href="/favorite">{{ i('star') }}<span class="grow">Favorite</span><span class="count">{{ nav.get('mine')|num if nav.get('mine') else '' }}</span></a>
+    </div>
+    <div class="navgroup"><div class="navlabel">Analiză</div>
+      <a class="navitem{% if section == 'trends' %} on{% endif %}" href="/trends">{{ i('trend') }}<span class="grow">Tendințe</span></a>
+    </div>
   </nav>
-  <form class="logout" method="post" action="/logout"><button class="link" type="submit">Ieșire</button></form>
-</header>
-<main>{% block main %}{% endblock %}</main>
+  <div class="sidefoot">
+    {% if cov %}
+    <div class="covbox">
+      <div class="covtitle">{{ cov.ads|num }} anunțuri active</div>
+      <div class="covsub">Ultima trecere: {{ cov.last_sweep|date }}</div>
+      {% for label, n in [("Cu detalii", cov.detailed), ("Cu poze", cov.with_photos)] %}
+      <div class="covrow"><span>{{ label }}</span><span>{{ n|num }}</span></div>
+      <div class="bar"><i style="width: {{ ((n or 0) / cov.ads * 100) if cov.ads else 0 }}%"></i></div>
+      {% endfor %}
+    </div>
+    {% endif %}
+    <form method="post" action="/logout"><button class="navitem plain" type="submit">{{ i('logout') }}<span>Ieșire</span></button></form>
+  </div>
+</aside>
+<main class="content">{% block main %}{% endblock %}</main>
+</div>
+<nav class="bottomnav" aria-label="Navigare">
+  {% for id, name in SUBCATEGORIES.items() %}
+  <a href="/?cat={{ id }}" class="{% if section == id %}on{% endif %}"><span class="pill">{{ i(CAT_ICON[id]) }}</span><span>{{ 'Apartam.' if id == 1404 else name }}</span></a>
+  {% endfor %}
+  <a href="/favorite" class="{% if section == 'fav' %}on{% endif %}"><span class="pill">{{ i('star') }}</span><span>Favorite</span></a>
+  <a href="/trends" class="{% if section == 'trends' %}on{% endif %}"><span class="pill">{{ i('trend') }}</span><span>Tendințe</span></a>
+</nav>
+<div class="toast" role="status" aria-live="polite" hidden><span class="msg"></span><button type="button" class="undo">Anulează</button></div>
 </body>
 </html>

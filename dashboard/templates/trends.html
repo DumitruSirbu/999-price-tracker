@@ -1,42 +1,92 @@
 {% extends "base.html" %}
+{% from "_icons.html" import i %}
 {% block title %}Tendințe · 999 tracker{% endblock %}
 {% block main %}
-<h1>Tendințe: {{ SUBCATEGORIES[cat] }}</h1>
-<div class="layout">
-<form method="get" class="filters">
-  <label>Tip
-    <select name="cat" onchange="this.form.submit()">{% for id, name in SUBCATEGORIES.items() %}<option value="{{ id }}"{% if id == cat %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
-  </label>
-  <p class="hint">Apartamente, case sau terenuri. Schimbarea reîncarcă pagina.</p>
-  {% if cat == LAND %}{% include "_lot.html" %}{% endif %}
-  {% include "_loctree.html" %}
-  <p class="hint">Fiecare bifă devine o linie pe grafic: un raion întreg, un sat sau un sector din Chișinău. Poți compara până la {{ max_series }}. Fără nicio bifă vezi toată zona.</p>
-  <div class="actions"><button type="submit">Arată</button> <a href="/trends?cat={{ cat }}">Resetează</a></div>
-</form>
-<section>
-{% if dropped %}<p class="flash">Ai bifat {{ picked }}; graficul arată primele {{ max_series }}.</p>{% endif %}
-<p class="muted small">Mediana prețurilor cerute pentru obiectele aflate în vânzare în fiecare lună (un vot per proprietate, nu per anunț; ultimul preț cunoscut în acea lună). Lunile cu mai puțin de {{ min_n }} proprietăți sunt omise, iar €/{{ unit }} apare doar pentru anunțurile cu suprafața cunoscută (după descărcarea detaliilor). Datele încep de când rulează scraperul.</p>
-{% if data|length > 1 %}<p class="legend">{% for k in data %}<span><i style="background:{{ series_colors[loop.index0] }}"></i>{{ k }}</span>{% endfor %}</p>{% endif %}
-<div class="two even">
-  <section><h2>Preț median (€)</h2>{{ chart_price|safe }}</section>
-  <section><h2>€/{{ unit }} median</h2>{{ chart_unit|safe }}</section>
-</div>
-<details><summary>Tabel lunar</summary>
-<table><tr><th>Localitate</th><th>Luna</th><th>Proprietăți</th><th>Preț median</th><th>€/{{ unit }} median</th></tr>
-{% for k, rows in data.items() %}{% for r in rows %}<tr><td>{{ k }}</td><td>{{ r.month.strftime('%m.%Y') }}</td><td>{{ r.n }}</td><td>{{ r.median_eur|eur }}</td><td>{{ r.median_unit|num }}</td></tr>{% endfor %}{% endfor %}
-</table></details>
+{% set land = cat == LAND %}
+{% set kinds = {1404: 'Apartamente', 1406: 'Case', 1407: 'Terenuri'} %}
+<header class="pagehead">
+  <h1>Tendințe <span class="sub">{{ SUBCATEGORIES[cat] }}{% if kpi %}, {{ MONTHS_RO[kpi.month.month - 1] }} {{ kpi.month.year }}{% endif %}</span></h1>
+  <div class="seg sm" role="group" aria-label="Categorie">
+    {% for id, name in SUBCATEGORIES.items() %}<a href="/trends?cat={{ id }}" class="{% if cat == id %}on{% endif %}">{{ i(CAT_ICON[id], 18) }}<span>{{ name }}</span></a>{% endfor %}
+  </div>
+</header>
 
-<h2>Pe localități, luna curentă</h2>
-<table>
-  <tr><th>Localitate</th><th>În vânzare</th><th>Preț median</th><th>€/{{ unit }} median</th><th>vs. acum 3 luni</th><th>vs. acum 12 luni</th></tr>
+<form method="get" action="/trends" class="compare" id="tf">
+  <input type="hidden" name="cat" value="{{ cat }}">
+  <input type="hidden" name="metric" value="{{ metric }}">
+  {% if land %}<input type="hidden" name="lot_set" value="1">{% for k in f.lots %}<input type="hidden" name="lot" value="{{ k }}">{% endfor %}{% endif %}
+  {% for s in picked_series %}
+  <span class="cmpchip"><svg width="22" height="6" aria-hidden="true"><line x1="1" y1="3" x2="21" y2="3" stroke="{{ s.color }}" stroke-width="3"{% if s.dash %} stroke-dasharray="{{ s.dash }}"{% endif %}/></svg>
+    <span>{{ s.label }}</span><a href="{{ s.remove }}" aria-label="Scoate {{ s.label }}">{{ i('close', 16) }}</a></span>
+  {% endfor %}
+  {% if picked_series|length < max_series %}
+  <details class="addloc">
+    <summary class="btn outline">{{ i('plus', 18) }} Adaugă o localitate</summary>
+    <div class="popover">
+      {% include "_loctree.html" %}
+      <div class="row"><button type="submit" class="btn primary">Compară</button></div>
+    </div>
+  </details>
+  <span class="muted">Compară până la {{ max_series }} raioane, sate sau sectoare.</span>
+  {% else %}<span class="muted">Maximum {{ max_series }} localități</span>{% endif %}
+  {% if dropped %}<span class="pending">Ai bifat {{ picked }}; graficul arată primele {{ max_series }}.</span>{% endif %}
+</form>
+
+{% if land %}
+<div class="lotrow"><span class="lbl">Tip teren</span>
+  {% for k, v in lot_choices.items() %}{% set on = k in f.lots %}
+  <a class="fpill{% if on %} sel{% endif %}" href="{{ toggle('lot', k, f.lots, lot_set='1') }}">{% if on %}{{ i('check', 18) }}{% endif %}<span>{{ v }}</span></a>{% endfor %}
+</div>
+{% endif %}
+
+<div class="kpis">
+  <div class="box kpi"><div class="kl">Preț median cerut</div><div class="kv">{{ kpi.median_eur|eur if kpi else '–' }}</div><div class="ks">Toată zona{% if kpi %}, {{ MONTHS_RO[kpi.month.month - 1] }} {{ kpi.month.year }}{% endif %}</div></div>
+  <div class="box kpi"><div class="kl">Preț median pe {{ 'ar' if land else 'metru' }}</div><div class="kv">{% if kpi and kpi.median_unit %}~{{ kpi.median_unit|num }} €/{{ unit }}{% else %}–{% endif %}</div><div class="ks">Doar anunțuri cu suprafața cunoscută{% if kpi %} ({{ kpi.n_unit|num }}){% endif %}</div></div>
+  <div class="box kpi"><div class="kl">{{ SUBCATEGORIES[cat] }} în vânzare</div><div class="kv">{{ kpi.n|num if kpi else '–' }}</div><div class="ks">Un obiect, nu un anunț</div></div>
+</div>
+
+<div class="trendgrid{% if months >= 2 %} wide{% endif %}">
+  {% if bars %}
+  <section class="box">
+    <h2>Unde e {{ 'arul' if land else 'metrul' }} mai scump</h2>
+    {% set top = bars|map(attribute='med_unit')|max %}
+    <div class="hbars">
+      {% for b in bars %}<div class="hbar"><a href="/?cat={{ cat }}&amp;locality={{ ((b.region or '') ~ '::' ~ (b.locality or ''))|urlencode }}{% if land %}&amp;lot_set=1{% for k in f.lots %}&amp;lot={{ k }}{% endfor %}{% endif %}">{{ b.locality }}</a><span class="track"><i style="width: {{ (b.med_unit / top * 100)|round(1) }}%"></i></span><span class="v">{{ b.med_unit|num }}</span></div>{% endfor %}
+    </div>
+    <p class="muted small">€/{{ unit }} median, cele mai active {{ bars|length }} localități (cel puțin {{ min_n }} proprietăți fiecare)</p>
+  </section>
+  {% endif %}
+  <section class="box">
+    <div class="split"><h2>Evoluția prețului{% if months >= 2 %} median{% endif %}</h2>
+      {% if months >= 2 %}<div class="chipgroup">
+        {% for k, lbl in [('unit', '€/' ~ unit), ('price', 'Preț'), ('n', 'În vânzare')] %}<a class="fpill{% if metric == k %} sel{% endif %}" href="{{ qs(metric=k) }}">{% if metric == k %}{{ i('check', 18) }}{% endif %}<span>{{ lbl }}</span></a>{% endfor %}
+      </div>{% endif %}</div>
+    {% if months >= 2 %}
+      {{ chart|safe }}
+      <p class="muted small">Mediana prețurilor cerute pentru obiectele aflate în vânzare în fiecare lună (un vot per proprietate; ultimul preț cunoscut în acea lună). Lunile cu mai puțin de {{ min_n }} proprietăți sunt omise.</p>
+    {% else %}
+      <div class="empty inset">{{ i('trend', 24) }}<h3>Evoluția apare din luna a doua</h3>
+        <p>Prețurile sunt urmărite din {{ cov.since|date }}. Cu o singură lună nu există încă o linie de desenat.</p>
+        <div class="progress"><span class="bar"><i style="width: {{ (months / 2 * 100)|round }}%"></i></span><span>{{ months }} din 2 luni</span></div></div>
+    {% endif %}
+  </section>
+</div>
+
+<div class="split"><h2 class="section">Pe localități</h2>
+  {% if table_more %}<a href="{{ qs(all=none if show_all else '1') }}">{{ 'Doar primele ' ~ top_n if show_all else 'Toate localitățile' }}</a>{% endif %}</div>
+<div class="tablewrap box flush">
+<table class="list trendtable">
+  <thead><tr><th>Localitate</th><th class="num">În vânzare</th><th class="num">Preț median</th><th class="num">€/{{ unit }} median</th>
+    {% if months >= 4 %}<th class="num">Față de acum 3 luni</th>{% endif %}{% if months >= 13 %}<th class="num">Față de acum 12 luni</th>{% endif %}</tr></thead>
+  <tbody>
   {% for t in table %}
   {% set d3 = ((t.med_unit / t.med_unit_3m - 1) * 100) if t.med_unit and t.med_unit_3m else none %}
   {% set d12 = ((t.med_unit / t.med_unit_12m - 1) * 100) if t.med_unit and t.med_unit_12m else none %}
-  <tr><td><a href="/?cat={{ cat }}{% if cat == LAND %}&amp;lot_set=1{% for k in f.lots %}&amp;lot={{ k }}{% endfor %}{% endif %}&amp;locality={{ ((t.region or '') ~ '::' ~ (t.locality or ''))|urlencode }}">{{ t.locality or '?' }}</a> <span class="muted small">{{ t.region or '' }}</span></td><td>{{ t.n }}</td><td>{{ t.med|eur }}</td><td>{{ t.med_unit|num }}</td>
-    <td>{% if d3 is not none and t.n >= min_n %}{{ '%+.1f'|format(d3) }}%{% else %}–{% endif %}</td>
-    <td>{% if d12 is not none and t.n >= min_n %}{{ '%+.1f'|format(d12) }}%{% else %}–{% endif %}</td></tr>
+  <tr><td><a href="/?cat={{ cat }}{% if land %}&amp;lot_set=1{% for k in f.lots %}&amp;lot={{ k }}{% endfor %}{% endif %}&amp;locality={{ ((t.region or '') ~ '::' ~ (t.locality or ''))|urlencode }}"><b>{{ t.locality or '?' }}</b></a> <span class="muted small">{{ t.region or '' }}</span></td><td>{{ t.n }}</td><td>{{ t.med|eur }}</td><td>{{ t.med_unit|num }}</td>
+    {% if months >= 4 %}<td class="{{ 'up' if d3 and d3 > 0 else 'down' if d3 else '' }}">{% if d3 is not none and t.n >= min_n %}{{ '%+.1f'|format(d3) }}%{% else %}–{% endif %}</td>{% endif %}
+    {% if months >= 13 %}<td class="{{ 'up' if d12 and d12 > 0 else 'down' if d12 else '' }}">{% if d12 is not none and t.n >= min_n %}{{ '%+.1f'|format(d12) }}%{% else %}–{% endif %}</td>{% endif %}</tr>
   {% endfor %}
+  </tbody>
 </table>
-</section>
 </div>
 {% endblock %}
