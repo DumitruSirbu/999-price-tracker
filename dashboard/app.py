@@ -51,6 +51,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Cache-busting: the browser keeps style.css; a new version must get a new URL or new pages render unstyled.
     static_v = hashlib.sha256((HERE / "static" / "style.css").read_bytes()).hexdigest()[:10]
     tpl.env.globals.update(SUBCATEGORIES=config.SUBCATEGORIES, AD_URL=config.AD_URL, LAND=config.LAND,
+                           CONFIDENCE_RO=queries.CONFIDENCE_RO,
                            STATIC_V=static_v)
     expected = "Basic " + base64.b64encode(f"{s.user}:{s.password}".encode()).decode()
     # Session cookies are signed with a key derived from the password: changing DASHBOARD_PASSWORD logs
@@ -136,6 +137,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         pages = max(1, -(-res["total"] // config.PAGE_SIZE))
         return tpl.TemplateResponse(request, "listings.html", {
             "f": f, "res": res, "opts": opts, "cov": cov, "sorts": queries.SORTS,
+            "exit_choices": queries.EXIT_CHOICES,
             "room_choices": queries.ROOM_CHOICES, "page": f.page, "pages": min(pages, config.MAX_PAGE),
             "qs": lambda **c: qs(request, **c), "now": datetime.now(timezone.utc),
             "here": request.url.path + (f"?{request.url.query}" if request.url.query else ""),

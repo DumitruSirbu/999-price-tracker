@@ -6,7 +6,7 @@
     {% if f.cat == 1404 %}<th>Cam.</th>{% endif %}
     {% if not land %}<th>m²</th>{% endif %}{% if f.cat != 1404 %}<th>ari</th>{% endif %}
     {% if f.cat == 1404 %}<th>Etaj</th>{% endif %}
-    <th>Localitate</th><th>km</th><th>Din</th><th title="Statusul tău pentru acest obiect; alegerea se salvează imediat">Status ⓘ</th><th>Notă</th>
+    <th>Localitate</th><th>km</th><th>Din</th><th title="Zile pe piață (de la publicarea pe 999 până la ultima zi văzut)">Zile</th><th title="Statusul tău pentru acest obiect; alegerea se salvează imediat">Status ⓘ</th><th>Notă</th>
   </tr></thead>
   <tbody>
   {% for r in res.rows %}
@@ -23,7 +23,8 @@
     <td class="num"><a href="{{ url }}"><b>{{ r.price_eur|eur }}</b></a>
       {% if r.drop_frac and r.drop_frac >= 0.01 %}<br><span class="drop">▼ {{ (r.drop_frac*100)|round|int }}%</span>{% endif %}
       {% if r.n_ads > 1 %}<br><span class="small muted">{{ r.n_ads }} anunțuri</span>{% endif %}
-      {% if r.badge == 'new' %}<br><span class="badge-new">NOU</span>{% elif r.badge == 'repost' %}<br><span class="badge-repost" title="Republicat pe {{ r.reposted_at|date }}">REPOSTAT</span>{% endif %}</td>
+      {% if r.badge == 'new' %}<br><span class="badge-new">NOU</span>{% elif r.badge == 'repost' %}<br><span class="badge-repost" title="Republicat pe {{ r.reposted_at|date }}">REPOSTAT</span>{% endif %}
+      {% include "_exit.html" %}</td>
     <td class="num">{{ r.eur_per_unit|num }}</td>
     {% if f.cat == 1404 %}<td class="num">{{ r.rooms or '–' }}</td>{% endif %}
     {% if not land %}<td class="num">{{ r.area_m2|num }}</td>{% endif %}{% if f.cat != 1404 %}<td class="num">{{ r.land_area_ar|num(1) }}</td>{% endif %}
@@ -32,6 +33,7 @@
       <br><span class="small muted ellipsis">{{ r.title or '' }}</span></td>
     <td class="num">{{ r.dist_km|num(1) }}{% if r.in_scope is none %}<span class="pending" title="Raza de 25 km nu e confirmată încă"> ?</span>{% endif %}</td>
     <td class="small">{{ r.group_first_seen_at|date }}{% if not r.has_details %}<br><span class="pending">fără detalii</span>{% endif %}</td>
+    <td class="num small">{% include "_dom.html" %}</td>
     <td>
       <form method="post" action="/g/{{ r.gkey }}/quick" class="statusform">
         <input type="hidden" name="back" value="{{ here }}">

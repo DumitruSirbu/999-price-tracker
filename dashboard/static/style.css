@@ -112,3 +112,4 @@ table.list .tiny .noimg { width:56px; height:42px; border-radius:4px; background
 .badge-new { background:#008a17; color:#fff; }
 .badge-repost { background:#fff1d6; color:#8a5a00; border:1px solid #f2c46b; }
 .thumb .corner { position:absolute; top:6px; right:6px; }
+.badge-sold { display:inline-block; font-size:10px; font-weight:700; letter-spacing:.04em; padding:1px 6px; border-radius:8px; background:#6a4ce2; color:#fff; }

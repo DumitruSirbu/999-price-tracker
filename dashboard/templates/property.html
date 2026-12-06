@@ -13,6 +13,7 @@
   {% if not g.is_active %} · <b>retras</b>{% endif %}
   {% if g.is_new %} · <span class="badge-new">NOU</span> din {{ g.group_first_seen_at|date }}{% endif %}
   {% if g.reposted_at %} · <span class="badge-repost">REPOSTAT</span> {{ g.reposted_at|date }}{% endif %}
+  {% set r = g %}{% include "_exit.html" %}
 </p>
 
 {% if photos %}{% include "_gallery.html" %}
@@ -48,6 +49,7 @@
     {% if g.dist_km is not none %}<tr><th>De la centru</th><td>{{ g.dist_km|num(1) }} km {% if g.dist_center_km is none %}(centrul localității){% endif %}</td></tr>{% endif %}
     {% if g.lat %}<tr><th>Hartă</th><td><a href="https://www.openstreetmap.org/?mlat={{ g.lat }}&amp;mlon={{ g.lon }}#map=17/{{ g.lat }}/{{ g.lon }}" target="_blank" rel="noopener">OpenStreetMap</a>{% if g.geo_source != 'pin' %} (aproximativ){% endif %}</td></tr>{% endif %}
     <tr><th>Pe piață din</th><td>{{ (g.group_first_posted_at or g.group_first_seen_at)|date }}</td></tr>
+    {% if g.days_on_market is not none %}<tr><th>Zile pe piață</th><td>{% set r = g %}{% include "_dom.html" %}{% if not g.days_reliable %} (aprox.){% endif %}</td></tr>{% endif %}
     {% if not g.has_details %}<tr><td colspan="2" class="pending">Detaliile acestui anunț nu sunt descărcate încă.</td></tr>{% endif %}
   </table>
 

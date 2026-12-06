@@ -161,6 +161,30 @@ def test_new_vs_reposted_properties(conn):
 
 
 @needs_db
+def test_probably_sold_filter_and_labels(conn):
+    from fastapi.testclient import TestClient
+    from tracker import db as tdb
+    from dashboard.app import create_app
+    from dashboard.config import Settings
+    with tdb.connect(URL) as owner:   # 103 went off 999 20 days ago, 20 days after being posted, never reposted
+        owner.execute("""UPDATE listing SET removed_at = now() - interval '20 days',
+                             last_seen_at = now() - interval '20 days', posted_at = now() - interval '40 days'
+                         WHERE id = 103""")
+        owner.commit()
+    q = lambda s: {r["gkey"]: r for r in queries.search(conn, Filters.parse(QueryParams(s)))["rows"]}
+    sold = q("exit=sold")
+    assert set(sold) == {2} and sold[2]["days_on_market"] == 20 and sold[2]["fast_exit"]
+    assert sold[2]["exit_confidence"] == "low"              # no photo hashes: a repost could not be matched
+    assert set(q("exit=fast")) == {2}
+    assert 2 not in q("")                                   # default list: on the market only
+    assert q("")[1]["exit_status"] == "active"              # 101 is gone but the property is still listed (102)
+    c = TestClient(create_app(Settings(database_url=URL, password="pw", user="u")))
+    c.auth = ("u", "pw")
+    page = c.get("/?exit=sold").text
+    assert "PROBABIL VÂNDUT" in page and "încredere scăzută" in page and ">VÂNDUT<" not in page
+
+
+@needs_db
 def test_baseline_sweep_is_not_new(conn):
     """Everything seen in a category's first sweep (within 24 h of its start) is existing stock."""
     q = lambda s: {r["gkey"] for r in queries.search(conn, Filters.parse(QueryParams(s)))["rows"]}

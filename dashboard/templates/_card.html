@@ -24,6 +24,8 @@
       {% if not r.has_details %} · <span class="pending">detalii în așteptare</span>{% endif %}
       {% if r.mark_status %} · <b>{{ r.mark_status }}</b>{% endif %}
       {% if not r.is_active %} · <b>retras</b>{% endif %}
+      {% if r.days_on_market is not none %} · {% include "_dom.html" %} zile{% endif %}
+      {% include "_exit.html" %}
     </div>
   </div>
 </a>

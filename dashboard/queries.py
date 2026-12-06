@@ -18,6 +18,8 @@ SORTS = {
     "area_desc": ("Suprafață descrescător", "COALESCE(area_m2, land_area_ar) DESC NULLS LAST, id DESC"),
 }
 ROOM_CHOICES = ("1", "2", "3", "4+")
+EXIT_CHOICES = {"sold": "Probabil vândut", "fast": "Probabil vândut în < 30 zile"}
+CONFIDENCE_RO = {"low": "scăzută", "medium": "medie", "high": "ridicată"}
 
 
 # Input bounds: anything outside is treated as "no filter", never clamped to a guess.
@@ -76,6 +78,7 @@ class Filters:
     sort: str = "new"
     page: int = 1
     photos_only: bool = False
+    exit: str = ""                 # '' | sold (probabil vândut) | fast (probabil vândut < 30 zile)
     view: str = "cards"          # cards | list
 
     @classmethod
@@ -107,6 +110,7 @@ class Filters:
             sort=g("sort") if g("sort") in SORTS else "new",
             page=_int(g("page"), 1, config.MAX_PAGE) or 1,
             photos_only=g("photos") == "1",
+            exit=g("exit") if g("exit") in EXIT_CHOICES else "",
             view="cards" if g("view") == "cards" else "list",   # list is the default (Dima)
         )
         return f
@@ -118,7 +122,13 @@ class Filters:
         add = lambda sql, params=(), det=False: w.append((sql, list(params), det))
         if self.sale_only:
             add("offer_type_id = %s", [config.OFFER_SALE])
-        if self.active_only:
+        # Liquidity of the representative ad: 'active' while any ad of the property is up; once all are gone,
+        # the last one seen tells how it left the market.
+        if self.exit == "sold":
+            add("id IN (SELECT listing_id FROM listing_liquidity WHERE exit_status = 'probably_sold')")
+        elif self.exit == "fast":
+            add("id IN (SELECT listing_id FROM listing_liquidity WHERE fast_exit)")
+        elif self.active_only:            # an exit filter is about ads that are gone, so it overrides this
             add("n_active > 0")
         # Scraper decision 0003: in_scope true = within the radius, false = outside, NULL = not decided yet.
         add("in_scope IS NOT FALSE" if self.include_undecided else "in_scope")
@@ -230,10 +240,26 @@ def search(conn, f: Filters) -> dict:
     for r in rows:
         r["badge"] = ("new" if r["is_new"] and r["group_first_seen_at"] >= badge_since
                       else "repost" if r["reposted_at"] and r["reposted_at"] >= badge_since else None)
+    add_liquidity(conn, rows)
     covers = covers_for(conn, [r["cover_listing_id"] for r in rows])
     for r in rows:
         r["cover"] = covers.get(r["cover_listing_id"])
     return {"total": total, "rows": rows, "hidden_no_details": hidden, "undecided": undecided}
+
+
+LIQ_COLS = ("exit_status", "exit_confidence", "days_on_market", "days_reliable", "fast_exit")
+
+
+def add_liquidity(conn, rows: list[dict]) -> None:
+    """Attach the representative ad's liquidity (scraper view listing_liquidity) to each row, in place."""
+    ids = [r["id"] for r in rows]
+    liq = {x["listing_id"]: x for x in conn.execute(
+        """SELECT listing_id, exit_status, confidence AS exit_confidence, days_on_market, days_reliable,
+                  COALESCE(fast_exit, false) AS fast_exit
+           FROM listing_liquidity WHERE listing_id = ANY(%s)""", (ids,)).fetchall()} if ids else {}
+    for r in rows:
+        x = liq.get(r["id"], {})
+        r.update({k: x.get(k) for k in LIQ_COLS})
 
 
 def covers_for(conn, listing_ids: list[int]) -> dict[int, str]:
@@ -314,7 +340,10 @@ def group_ads(conn, gkey: int) -> list[dict]:
 
 
 def group_summary(conn, gkey: int) -> dict | None:
-    return conn.execute("SELECT * FROM dash_group WHERE gkey = %s", (gkey,)).fetchone()
+    g = conn.execute("SELECT * FROM dash_group WHERE gkey = %s", (gkey,)).fetchone()
+    if g:
+        add_liquidity(conn, [g])
+    return g
 
 
 def group_detail_extra(conn, listing_id: int) -> dict:

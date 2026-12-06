@@ -84,6 +84,9 @@ SELECT d.*, g.has_photos, g.cover_listing_id, g.n_ads, g.n_active, g.group_first
        -- REPOSTED = a new ad id joined a property we already knew (agency re-publishing the same object)
        CASE WHEN g.n_ads > 1 AND g.group_last_ad_seen_at > g.group_first_seen_at
             THEN g.group_last_ad_seen_at END AS reposted_at
+       -- Liquidity (listing_liquidity, decision 0004) is NOT joined here: computing it for every ad made each
+       -- listing query take 3-4 s on 32k ads. queries.search reads it for the page's rows only, and the exit
+       -- filter uses it as a subquery.
 FROM g JOIN dash_listing d ON d.id = g.rep_id
 JOIN base ON base.subcategory_id = d.subcategory_id
 LEFT JOIN mark ON mark.gkey = g.gkey;

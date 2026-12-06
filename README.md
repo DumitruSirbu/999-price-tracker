@@ -114,7 +114,8 @@ docker compose up -d --build dashboard        # then open http://localhost:8999,
   its villages), price, €/m² (€/ar for
   land), rooms, area, land area, floor (not first/last), housing type, condition, private/agency, distance from
   the centre, price drop %, genuinely new (not a repost) or reposted in the last N days (quick chips: Noi 24h / 7 zile,
-  Repostate 7 zile; NOU / REPOSTAT badges), favourites/status, only with photos, full-text search. Sorts include
+  Repostate 7 zile; NOU / REPOSTAT badges), "probabil vândut" / ⚡ gone within 30 days (with confidence and
+  days on market), favourites/status, only with photos, full-text search. Sorts include
   biggest drop and cheapest €/m².
 * **Property page**: photo gallery (arrows, ← → keys, thumbnails; photos the scraper stored, read from R2 with its
   credentials, or for ads not stored yet your browser loads them from 999's CDN; `PHOTO_FALLBACK_999=0` turns that off), price history of every ad of the property, 999's own history, details, your

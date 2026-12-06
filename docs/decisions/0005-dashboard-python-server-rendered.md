@@ -33,6 +33,11 @@ after the browser's Basic-auth popup proved easy to dismiss, leaving a bare 401 
   plus "new or reposted since the last check", evaluated after each daily run. Storing rules needs a new
   dashboard-owned table, so that step gets its own decision and a CLAUDE.md update.
 
+- **Liquidity** (added 2026-12-06, from the scraper's `listing_liquidity`, decision 0004): shown as
+  "PROBABIL VÂNDUT" with its confidence (scăzută/medie/ridicată), never "vândut"; days on market with "≥" when
+  999's post date is unknown; filters "Probabil vândut" and "⚡ Dispărut < 30 zile" (fast_exit). A property's
+  status is its representative ad's. Read per page row, not joined into dash_group (3-4 s -> 0.25 s).
+
 **Why.** One language and one package for Claude to maintain; one user, so server rendering is plenty and
 every filtered view is a shareable URL. The role makes the "dashboard writes only its two tables" rule
 enforced by Postgres, not by review.

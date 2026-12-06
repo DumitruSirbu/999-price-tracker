@@ -53,6 +53,9 @@
     <label><input type="checkbox" name="fav" value="1"{% if f.fav %} checked{% endif %}> doar favorite</label>
     {% if opts.statuses %}<label>Status <select name="status"><option value="">oricare</option>
       {% for st in opts.statuses %}<option{% if st == f.status %} selected{% endif %}>{{ st }}</option>{% endfor %}</select></label>{% endif %}
+    <label>Ieșit de pe piață <select name="exit"><option value="">—</option>
+      {% for k, v in exit_choices.items() %}<option value="{{ k }}"{% if f.exit == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+    <p class="hint">„Probabil vândut” = a dispărut de pe 999 și nu a fost republicat (nu e o certitudine).</p>
     <label><input type="checkbox" name="active" value="0"{% if not f.active_only %} checked{% endif %}> include anunțurile retrase</label>
     <label><input type="checkbox" name="strict" value="1"{% if not f.include_undecided %} checked{% endif %}> doar cele confirmate în raza de 25 km</label>
     <label><input type="checkbox" name="offer" value="all"{% if not f.sale_only %} checked{% endif %}> include alte oferte decât „Vând”</label>
@@ -71,6 +74,7 @@
     {% set on = f.new_days == nd and f.repost_days == rd %}
     <a class="chip{% if on %} on{% endif %}" href="{{ qs(new_days=none, repost_days=none, page=none) if on else qs(new_days=nd, repost_days=rd, page=none) }}">{{ label }}</a>
     {% endfor %}
+    <a class="chip{% if f.exit == 'fast' %} on{% endif %}" href="{{ qs(exit=none, page=none) if f.exit == 'fast' else qs(exit='fast', page=none) }}">⚡ Dispărut &lt; 30 zile</a>
     <span class="hint">„Nou” = obiect apărut prima dată, nu un anunț republicat al unui obiect deja văzut.</span>
   </div>
   <p class="summary"><b>{{ res.total|num }}</b> {{ 'proprietăți' if res.total != 1 else 'proprietate' }}
