@@ -24,6 +24,8 @@ _Last updated: 2026-12-06_
 - Liquidity / "probabil vândut" (decision 0004): view listing_liquidity, audit table liquidity_event,
   removal checks first in the details queue, photos for just-removed ads. Tests in tests/test_liquidity.py.
 - Photo backfill: 5 per ad, nightly run fills the whole image budget.
+- Backlog order (Dima): land, then houses, then apartments, for details and photos. Removal checks and ads
+  first seen in the last 2 days go first in every category (config.BACKFILL_ORDER, FRESH_AD_DAYS).
 
 ## Next
 0. After a few nights: look at which `state` values gone ads get (owner-deleted vs hidden) and at the
