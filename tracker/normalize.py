@@ -79,6 +79,49 @@ def hash_phone(phone: str, salt: str) -> str:
     return hashlib.sha256((salt + digits).encode()).hexdigest()
 
 
+# Phone numbers inside free text (title, body, login). Moldovan numbers: 8 national digits starting 2-7
+# (22 = Chișinău landline, 2xx raions, 6x/7x mobile), written with a 0 or +373 prefix and optional single
+# separators, or as 8 bare digits for mobiles (6x/7x). The exact digit count plus digit lookarounds keep
+# cadastral numbers (10 digits), years and most prices from matching; a bare 8-digit number ending in 000
+# ("60 000 000") is taken as a price, not a phone.
+_SEP = r"[\s\-.]?"
+PHONE_IN_TEXT = re.compile(
+    r"(?<![\d+])(?:\+?373" + _SEP + r"|0" + _SEP + r")\(?[2-7]\d\)?" + _SEP + r"\d(?:" + _SEP + r"\d){5}(?!\d)"
+    r"|(?<![\d+])\(0" + _SEP + r"[2-7]\d\)" + _SEP + r"\d(?:" + _SEP + r"\d){5}(?!\d)"
+    r"|(?<![\d+])[67]\d(?:" + _SEP + r"\d){6}(?!\d)")
+PHONE_MASK = "[tel]"
+
+
+def _mask(m: re.Match) -> str:
+    digits = re.sub(r"\D", "", m.group(0))
+    if len(digits) == 8 and digits.endswith("000"):
+        return m.group(0)  # bare 8 digits ending in 000: a price
+    return PHONE_MASK
+
+
+def mask_phones(text: str | None) -> str | None:
+    """Replace phone numbers in free text. Raw phones are never stored (CLAUDE.md hard rule)."""
+    return PHONE_IN_TEXT.sub(_mask, text) if isinstance(text, str) else text
+
+
+def mask_phones_deep(v: Any) -> Any:
+    """mask_phones on every string inside a JSON-like value."""
+    if isinstance(v, str):
+        return mask_phones(v)
+    if isinstance(v, list):
+        return [mask_phones_deep(x) for x in v]
+    if isinstance(v, dict):
+        return {k: mask_phones_deep(x) for k, x in v.items()}
+    return v
+
+
+def clean_features(feats: dict) -> dict:
+    """Stored features blob: contacts dropped, phones masked in every text field. Photo file names
+    (feature 14) are left alone: they are hex ids that could look like digits runs."""
+    return {str(k): (v if str(k) == str(F_IMAGES) else mask_phones_deep(v))
+            for k, v in feats.items() if str(k) != str(F_CONTACTS)}
+
+
 def flatten_features(groups: list[dict] | None) -> dict[int, dict]:
     out: dict[int, dict] = {}
     for g in groups or []:
@@ -129,19 +172,21 @@ def normalize_advert(ad: dict, phone_salt: str) -> dict[str, Any]:
     body = val(F_BODY) or {}
     if isinstance(body, str):
         body = {"ro": body}
+    if isinstance(body, dict):
+        body = mask_phones_deep(body)
 
     contacts = val(F_CONTACTS) or {}
     phones = contacts.get("phone_numbers") or [] if isinstance(contacts, dict) else []
 
     # Never keep raw phone numbers in the stored features blob.
-    feats_clean = {str(k): v for k, v in feats.items() if k != F_CONTACTS}
+    feats_clean = clean_features(feats)
 
     owner = ad.get("owner") or {}
     return {
         "id": int(ad["id"]),
         "subcategory_id": (ad.get("subCategory") or {}).get("id"),
         "offer_type": offer, "offer_type_id": offer_id,
-        "title": ad.get("title"),
+        "title": mask_phones(ad.get("title")),
         "body_ro": body.get("ro"), "body_ru": body.get("ru"),
         "rooms": _first_int(_opt(rooms_f["value"])[1]) if rooms_f else None,
         "area_m2": _area(area_f["value"], "m2") if area_f else None,
@@ -154,12 +199,12 @@ def normalize_advert(ad: dict, phone_salt: str) -> dict[str, Any]:
         "region_id": region_id, "region": region,
         "locality_id": loc_id, "locality": loc,
         "sector_id": sec_id, "sector": sec,
-        "street": val(F_STREET) if isinstance(val(F_STREET), str) else None,
-        "house_no": val(F_HOUSE) if isinstance(val(F_HOUSE), str) else None,
+        "street": mask_phones(val(F_STREET)) if isinstance(val(F_STREET), str) else None,
+        "house_no": mask_phones(val(F_HOUSE)) if isinstance(val(F_HOUSE), str) else None,
         "lat": lat, "lon": lon,
         "geo_source": "pin" if lat is not None else None,
         "dist_center_km": geo.dist_center_km(lat, lon),
-        "owner_id": owner.get("id"), "owner_login": owner.get("login"),
+        "owner_id": owner.get("id"), "owner_login": mask_phones(owner.get("login")),
         "phone_hashes": sorted({hash_phone(p, phone_salt) for p in phones if p}),
         "features": feats_clean,
         "state": ad.get("state"),
@@ -178,7 +223,7 @@ def normalize_search_ad(ad: dict) -> dict[str, Any]:
     region_id, region = _opt((ad.get("region") or {}).get("value"))
     loc_id, loc = _opt((ad.get("city") or {}).get("value"))
     return {
-        "id": int(ad["id"]), "title": ad.get("title"), "state": ad.get("state"),
+        "id": int(ad["id"]), "title": mask_phones(ad.get("title")), "state": ad.get("state"),
         "price": price, "currency": ccy, "price_mode": mode,
         "offer_type": offer, "offer_type_id": offer_id,
         "region_id": region_id, "region": region, "locality_id": loc_id, "locality": loc,

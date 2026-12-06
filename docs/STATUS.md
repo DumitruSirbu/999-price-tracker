@@ -24,6 +24,9 @@ _Last updated: 2026-12-06_
 - Backlog order (Dima): land, then houses, then apartments, for details and photos. Removal checks and ads
   first seen in the last 2 days go first in every category (config.BACKFILL_ORDER, FRESH_AD_DAYS).
 
+- Phones inside free text (title, body, street, login, features) are masked as [tel] at ingest;
+  `tracker scrub-phones` masks rows stored earlier (found by the dashboard thread, 2026-12-06).
+
 ## Next
 0. After a few nights: look at which `state` values gone ads get (owner-deleted vs hidden) and at the
    share of probably_sold that later turns reposted; tune 0004 thresholds.
