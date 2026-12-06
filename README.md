@@ -86,7 +86,21 @@ Expected size: ~60–80 KB per stored photo, ~15–20 GB after the backfill, a f
 ```bash
 pytest                                                # unit tests
 TEST_DATABASE_URL=postgresql://... pytest             # + end-to-end against Postgres (drops the schema!)
+ruff check && mypy                                    # lint + type check (config in pyproject.toml)
 ```
+
+Tests never touch the network: `tests/conftest.py` fails any test that opens a non-localhost connection.
+
+## CI and dependencies
+
+GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and push to main, plus weekly:
+install from the lock files with hash checking, check the locks still match `pyproject.toml`, ruff, mypy,
+the full test suite against Postgres 16, `pip-audit` (known vulnerabilities), and a build + smoke run of both
+Docker images. Decision 0006.
+
+Dependencies are declared in `pyproject.toml` and locked in `requirements/*.txt` (exact versions + sha256 of
+every file; the Docker images install from them with `--require-hashes`). After changing dependencies, run
+`bash requirements/lock.sh` with Python 3.12 and commit the result. Dependabot proposes updates weekly.
 
 ## Running it (Docker, recommended; same on a Mac or a VPS)
 

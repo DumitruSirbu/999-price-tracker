@@ -22,9 +22,9 @@ from . import config, db, queries
 from .client import Blocked, BudgetExhausted, Client
 from .config import Settings
 from .dedup import run_dedup
-from .liquidity import log_liquidity
 from .details import fetch_details, fill_locality_centroids
 from .images import fetch_images
+from .liquidity import log_liquidity
 from .normalize import normalize_advert, normalize_search_ad
 from .sweep import sweep
 

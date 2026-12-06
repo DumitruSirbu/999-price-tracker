@@ -5,7 +5,7 @@ Cost: about count/200 requests per subcategory, ~165 requests for all three toda
 from __future__ import annotations
 
 import logging
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 from . import config, queries
 from .client import Client
@@ -108,7 +108,7 @@ def sweep(conn, client: Client, subcats=config.SUBCATEGORIES) -> dict:
     refresh_fx(conn, client)
     stats = {"new": 0, "price": 0, "bumped": 0, "same": 0, "outside": 0, "missing": 0}
     for sub in subcats:
-        started = datetime.now(timezone.utc)
+        started = datetime.now(UTC)
         skip, count, seen = 0, None, set()
         while count is None or skip < count:
             data = client.graphql(queries.SEARCH, {"input": queries.search_input(sub, config.RAIONS, skip, offer_types=config.OFFER_TYPES)})
@@ -117,7 +117,7 @@ def sweep(conn, client: Client, subcats=config.SUBCATEGORIES) -> dict:
             ads = res["ads"] or []
             if not ads:
                 break
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             for raw in ads:
                 ad = normalize_search_ad(raw)
                 if ad["id"] in seen:

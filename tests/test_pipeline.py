@@ -2,6 +2,7 @@
 import copy
 import io
 import os
+from datetime import UTC
 
 import pytest
 from PIL import Image, ImageDraw
@@ -143,10 +144,11 @@ def test_pin_wins_over_village_and_backfill(monkeypatch):
         sweep(conn, f); fetch_details(conn, f, "salt", 100)   # pins ~4 km -> in scope
         # Village says far away, but the pin said inside: must stay in scope.
         far = copy.deepcopy(SEARCH_AD); far["id"] = "1"; far["city"]["value"]["translated"] = "Bulboaca"
-        from tracker.sweep import upsert_seen
-        from datetime import datetime, timezone
+        from datetime import datetime
+
         from tracker.normalize import normalize_search_ad
-        assert upsert_seen(conn, 1404, normalize_search_ad(far), datetime.now(timezone.utc)) != "outside"
+        from tracker.sweep import upsert_seen
+        assert upsert_seen(conn, 1404, normalize_search_ad(far), datetime.now(UTC)) != "outside"
         assert conn.execute("SELECT in_scope FROM listing WHERE id=1").fetchone()["in_scope"] is True
         # Rows from before scope existed get backfilled from their pin.
         conn.execute("UPDATE listing SET in_scope=NULL"); conn.commit()

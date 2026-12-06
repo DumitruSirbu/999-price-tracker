@@ -20,6 +20,7 @@ def main() -> None:
     init(s.database_url)
     if a.cmd == "serve":
         import uvicorn
+
         from .app import create_app
         uvicorn.run(create_app(s), host=a.host, port=a.port, proxy_headers=False)
 

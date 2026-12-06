@@ -16,6 +16,11 @@ Working rules (adapted from Dima's Lemnaria projects, the parts that apply here)
   break the thing it guards and watch it go red.
 - For risky changes (politeness, dedup, schema), get an independent review (/code-review) before pushing.
 
+CI (.github/workflows/ci.yml, decision 0006) must stay green: ruff check, mypy, pytest with Postgres, lock check,
+pip-audit, Docker builds. Dependencies change in pyproject.toml, then `bash requirements/lock.sh` (Python 3.12);
+never hand-edit requirements/*.txt. A new f-string SQL needs `# noqa: S608` only after checking every
+interpolated piece is code, never input.
+
 Hard rules:
 - Never weaken the politeness floors in tracker/config.py, never add concurrency, proxies, IP rotation or
   anti-bot evasion. If 999 starts blocking, slow down or stop and tell Dima.

@@ -1,0 +1,82 @@
+# CI: runs on every pull request and every push to main. Nothing here talks to 999.md: tests fake it, and
+# tests/conftest.py fails any test that opens a non-localhost connection.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 5 * * 1"   # Mondays: re-run the vulnerability scan against newly published advisories
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Lint, types, tests, audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16          # same major as docker-compose.yml
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci     # throwaway, lives only inside this job
+          POSTGRES_DB: ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"    # the version in the Docker images
+          cache: pip
+          cache-dependency-path: requirements/dev.txt
+      - name: Install locked dependencies (every file checked against its sha256)
+        run: |
+          python -m pip install --require-hashes -r requirements/dev.txt
+          python -m pip install --no-deps --no-build-isolation -e .
+          python -m pip check
+      - name: Lock files match pyproject.toml
+        run: bash requirements/lock.sh --check
+      - name: Lint (ruff)
+        run: ruff check --output-format=github
+      - name: Type check (mypy)
+        run: mypy
+      - name: Tests (pytest, against Postgres 16)
+        run: pytest -q
+      - name: Known vulnerabilities in locked dependencies (pip-audit)
+        run: |
+          for f in requirements/scraper.txt requirements/dashboard.txt requirements/dev.txt; do
+            echo "== $f"; pip-audit --disable-pip --require-hashes --progress-spinner off -r "$f"
+          done
+
+  docker:
+    name: Docker images build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build scraper image
+        run: docker build -t tracker-scraper:ci .
+      - name: Build dashboard image
+        run: docker build -f Dockerfile.dashboard -t tracker-dashboard:ci .
+      - name: Smoke test (imports and entry points, no database, no network)
+        run: |
+          docker run --rm --network none tracker-scraper:ci tracker --help
+          docker run --rm --network none tracker-scraper:ci test -x /usr/local/bin/supercronic
+          docker run --rm --network none tracker-dashboard:ci python -c "import dashboard.app; print('dashboard imports OK')"
+          docker run --rm --network none tracker-dashboard:ci dashboard --help

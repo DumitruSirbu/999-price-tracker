@@ -9,7 +9,7 @@ import logging
 import re
 import secrets
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -200,7 +200,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "exit_choices": queries.EXIT_CHOICES, "lot_choices": queries.LOT_CHOICES,
                 "room_choices": queries.ROOM_CHOICES, "page": f.page,
                 "pages": min(max(1, -(-res["total"] // config.PAGE_SIZE)), config.MAX_PAGE),
-                "now": datetime.now(timezone.utc), "sel": sel, "close_url": qs(request, sel=None),
+                "now": datetime.now(UTC), "sel": sel, "close_url": qs(request, sel=None),
                 "request_panel": request.query_params.get("panel"), "nfilters": active_filter_count(f),
                 "nodetail_share": (sum(not r["has_details"] for r in rows) / len(rows)) if rows else 0})
 
@@ -265,8 +265,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                           for n in queries.photo_names_999(conn, g["id"])]
             ovr = queries.overrides(conn, ids)
             ev = queries.link_evidence(conn, ids)
-            now = datetime.now(timezone.utc)
-            by_ad = {}
+            now = datetime.now(UTC)
+            by_ad: dict[int, list] = {}
             for o in obs:
                 by_ad.setdefault(o["listing_id"], []).append((o["observed_at"], o["price_eur"]))
             series = [{"name": f"#{a['id']}", "points": by_ad.get(a["id"], []), "end": a["removed_at"] or now}
@@ -416,7 +416,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             except Exception as e:   # NoSuchKey, auth, network: no photo rather than a 500 page
                 if "NoSuchKey" not in type(e).__name__ + str(e):
                     log.warning("photo %s: %s", key, e)
-                raise HTTPException(404)
+                raise HTTPException(404) from None
             return Response(data, media_type="image/webp", headers=cache)
         path = Path(s.image_local_dir) / key
         if not path.is_file():

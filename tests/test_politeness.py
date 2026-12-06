@@ -72,8 +72,19 @@ def test_local_storage_check(tmp_path, monkeypatch):
     assert not any(tmp_path.rglob("probe.txt"))
 
 
+def test_storage_check_mismatch_raises_even_without_asserts(tmp_path, monkeypatch):
+    # A plain assert would vanish under `python -O` and report a broken store as OK.
+    from tracker import images
+    monkeypatch.setenv("IMAGE_STORAGE", "local")
+    monkeypatch.setenv("IMAGE_LOCAL_DIR", str(tmp_path))
+    monkeypatch.setattr(images.Storage, "get", lambda self, key: b"corrupt")
+    with pytest.raises(RuntimeError, match="read-back mismatch"):
+        images.storage_check(Settings())
+
+
 def test_s3_requires_all_settings(monkeypatch):
     import pytest as _p
+
     from tracker.images import Storage
     monkeypatch.setenv("IMAGE_STORAGE", "s3")
     for k in ("S3_ENDPOINT_URL", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"):

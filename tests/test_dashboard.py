@@ -1,8 +1,7 @@
 """Dashboard tests. Pure-Python parts always run; database parts need TEST_DATABASE_URL (drops the schema!)."""
-import base64
-import re
 import os
-from datetime import datetime, timedelta, timezone
+import re
+from datetime import UTC, datetime, timedelta
 
 import psycopg
 import pytest
@@ -13,7 +12,7 @@ from dashboard.queries import Filters
 
 URL = os.getenv("TEST_DATABASE_URL")
 needs_db = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL not set")
-NOW = datetime.now(timezone.utc)
+NOW = datetime.now(UTC)
 
 
 # ---------- pure ----------
@@ -86,7 +85,7 @@ def _listing(conn, id, price, *, prop=None, sub=1404, rooms=2, area=50, details=
                floors_total, locality, region, price, currency, price_eur, first_seen_at, last_seen_at,
                detail_fetched_at, removed_at, property_id, in_scope, state)
            VALUES (%s,%s,776,%s,%s,%s,%s,3,9,%s,'Chișinău mun.',%s,'EUR',%s,%s,%s,%s,%s,%s,%s,'AD_STATE_PUBLIC')""",
-        (id, sub, title or (f"10 ari, teren pentru construcții" if sub == 1407 else f"ad {id}"), rooms if details else None, area if details else None,
+        (id, sub, title or ("10 ari, teren pentru construcții" if sub == 1407 else f"ad {id}"), rooms if details else None, area if details else None,
          10 if sub == 1407 else None, locality, price, price, first_seen, removed or NOW,
          NOW if details else None, removed, prop, in_scope))
     for t, p in (obs or [(first_seen, price)]):
@@ -96,8 +95,8 @@ def _listing(conn, id, price, *, prop=None, sub=1404, rooms=2, area=50, details=
 
 @pytest.fixture
 def conn():
-    from tracker import db as tdb
     from dashboard import db as ddb
+    from tracker import db as tdb
     with psycopg.connect(URL, autocommit=True) as c:
         c.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
     with tdb.connect(URL) as c:
@@ -173,9 +172,10 @@ def test_new_vs_reposted_properties(conn):
 @needs_db
 def test_probably_sold_filter_and_labels(conn):
     from fastapi.testclient import TestClient
-    from tracker import db as tdb
+
     from dashboard.app import create_app
     from dashboard.config import Settings
+    from tracker import db as tdb
     with tdb.connect(URL) as owner:   # 103 went off 999 20 days ago, 20 days after being posted, never reposted
         owner.execute("""UPDATE listing SET removed_at = now() - interval '20 days',
                              last_seen_at = now() - interval '20 days', posted_at = now() - interval '40 days'
@@ -277,6 +277,7 @@ def test_trend_counts_unchanged_asks_every_month(conn):
 @needs_db
 def test_app_pages_auth_and_csrf(conn, monkeypatch, tmp_path):
     from fastapi.testclient import TestClient
+
     from dashboard.app import create_app
     from dashboard.config import Settings
     app = create_app(Settings(database_url=URL, password="pw", user="u", image_local_dir=str(tmp_path)))
@@ -307,6 +308,7 @@ def test_app_pages_auth_and_csrf(conn, monkeypatch, tmp_path):
 @needs_db
 def test_login_form_sessions(conn):
     from fastapi.testclient import TestClient
+
     from dashboard.app import COOKIE, create_app
     from dashboard.config import Settings
     c = TestClient(create_app(Settings(database_url=URL, password="pw", user="u")))
@@ -351,6 +353,7 @@ def test_default_category_is_the_one_with_data(conn):
 @needs_db
 def test_list_view_quick_marks_keep_other_fields(conn):
     from fastapi.testclient import TestClient
+
     from dashboard.app import create_app
     from dashboard.config import Settings
     queries.save_mark(conn, [101, 102], False, "sunat", "sună vineri")
@@ -375,6 +378,7 @@ KEY = "ab/" + "ab" * 32 + ".webp"
 def test_photo_proxy_reads_private_r2(monkeypatch):
     """IMAGE_STORAGE=s3 without a public URL: the dashboard reads R2 with the scraper's credentials."""
     from fastapi.testclient import TestClient
+
     import tracker.images
     from dashboard.app import create_app
     from dashboard.config import Settings
@@ -398,9 +402,10 @@ def test_photo_proxy_reads_private_r2(monkeypatch):
 @needs_db
 def test_gallery_stored_photos_first_else_999_in_browser(conn):
     from fastapi.testclient import TestClient
-    from tracker import db as tdb
+
     from dashboard.app import create_app
     from dashboard.config import Settings
+    from tracker import db as tdb
     with tdb.connect(URL) as owner:
         owner.execute("""UPDATE listing SET features = '{"14": {"value": ["aa11.jpg", "../../etc.jpg", "bb22.jpg"]}}'
                          WHERE id = 103""")
@@ -442,6 +447,7 @@ def test_photos_only_filter_and_group_cover(conn):
 
 def test_plain_text_errors_declare_utf8():
     from fastapi.testclient import TestClient
+
     from dashboard.app import create_app
     from dashboard.config import Settings
     r = TestClient(create_app(Settings(password="pw"))).post("/g/1/mark")
@@ -465,15 +471,16 @@ def test_views_work_on_real_scraper_output(monkeypatch):
     ddb.init(URL)
     with ddb.connect(URL) as c:
         for v in ("dash_listing", "dash_group", "dash_group_month"):
-            c.execute(f"SELECT * FROM {v}").fetchall()
+            c.execute(f"SELECT * FROM {v}").fetchall()  # noqa: S608
         res = queries.search(c, Filters.parse(QueryParams("active=0")))
         assert res["total"] >= 1
 
 
 @needs_db
 def test_land_purpose_from_feature_or_title(conn):
-    from tracker import db as tdb
     import json
+
+    from tracker import db as tdb
     with tdb.connect(URL) as owner:
         _listing(owner, 110, 5000, sub=1407, title="30 ari, Teren agricol")
         _listing(owner, 111, 9000, sub=1407, title="Cojușna, 7 ari, teren grădină")
@@ -507,6 +514,7 @@ def test_land_purpose_from_feature_or_title(conn):
     assert sum(t["n"] for t in queries.locality_table(conn, 1407, ["unknown"])) == 1
 
     from fastapi.testclient import TestClient
+
     from dashboard.app import create_app
     from dashboard.config import Settings
     c = TestClient(create_app(Settings(database_url=URL, password="pw", user="u")))
@@ -534,6 +542,7 @@ def test_numbers_use_romanian_decimal_comma():
 
 def _client(**kw):
     from fastapi.testclient import TestClient
+
     from dashboard.app import create_app
     from dashboard.config import Settings
     c = TestClient(create_app(Settings(database_url=URL, password="pw", user="u", **kw)))

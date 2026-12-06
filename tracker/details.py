@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from . import config, queries
 from .client import BudgetExhausted, Client
@@ -28,11 +28,11 @@ def save_advert(conn, n: dict, now: datetime) -> None:
         f"""UPDATE listing SET {sets}, features=%(features)s, price_eur=%(price_eur)s,
                 detail_fetched_at=%(now)s, detail_needed=false, removed_at=NULL,
                 images_done = images_done AND features->'14' = %(features)s->'14'
-            WHERE id=%(id)s RETURNING id""", params)
+            WHERE id=%(id)s RETURNING id""", params)  # noqa: S608
     if cur.fetchone() is None:  # fetched directly by id, never swept
         cols = ["id", *COLS, "features", "price_eur", "detail_fetched_at", "detail_needed"]
         vals = ", ".join(f"%({c})s" for c in cols[:-2]) + ", %(now)s, false"
-        conn.execute(f"INSERT INTO listing ({', '.join(cols)}) VALUES ({vals})", params)
+        conn.execute(f"INSERT INTO listing ({', '.join(cols)}) VALUES ({vals})", params)  # noqa: S608
     # Scope: the map pin wins; otherwise the village distance; otherwise undecided.
     lk = locality_km(n["locality"], n["region"])
     if n["dist_center_km"] is not None:
@@ -57,7 +57,7 @@ def save_gone_details(conn, n: dict, now: datetime) -> None:
     sets = ", ".join(f"{c}=COALESCE({c}, %({c})s)" for c in COLS if c != "state")
     params = {c: n[c] for c in COLS} | {"id": n["id"], "features": Jsonb(n["features"]), "now": now}
     conn.execute(f"""UPDATE listing SET {sets}, features=COALESCE(features, %(features)s),
-                         detail_fetched_at=COALESCE(detail_fetched_at, %(now)s) WHERE id=%(id)s""", params)
+                         detail_fetched_at=COALESCE(detail_fetched_at, %(now)s) WHERE id=%(id)s""", params)  # noqa: S608
 
 
 def removed_state(ad: dict | None) -> str:
@@ -92,7 +92,7 @@ def fetch_details(conn, client: Client, salt: str, limit: int) -> dict:
             stats["errors"] += 1
             continue
         ad = data.get("advert")
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         if not ad or ad.get("isExpired") or ad.get("state") not in (None, "AD_STATE_PUBLIC"):
             if ad:  # 999 still returns the gone ad: keep its details (posted date, photos) if they parse
                 try:

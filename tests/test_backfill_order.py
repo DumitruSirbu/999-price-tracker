@@ -46,9 +46,10 @@ class NoPhotos:
 
 
 def test_images_order(monkeypatch):
+    from psycopg.types.json import Jsonb
+
     from tracker.config import Settings
     from tracker.images import fetch_images
-    from psycopg.types.json import Jsonb
     monkeypatch.setenv("IMAGE_LOCAL_DIR", "/tmp/tracker-test-images")
     with db.connect(URL) as conn:
         conn.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;"); conn.commit()

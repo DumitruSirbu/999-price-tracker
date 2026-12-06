@@ -1,10 +1,14 @@
 # Dashboard image: same package as the scraper, plus the web extras. Never talks to 999.md.
 FROM python:3.12-slim
 WORKDIR /app
+# Dependencies first, from the lock file: exact versions, every download checked against its sha256.
+COPY requirements/dashboard.txt ./requirements/
+RUN pip install --no-cache-dir --require-hashes -r requirements/dashboard.txt
 COPY pyproject.toml README.md ./
 COPY tracker ./tracker
 COPY dashboard ./dashboard
-RUN pip install --no-cache-dir ".[dashboard]"
+# The project itself: no new downloads (deps and setuptools come from the lock above).
+RUN pip install --no-cache-dir --no-deps --no-build-isolation ".[dashboard]"
 ENV TZ=Europe/Chisinau PYTHONUNBUFFERED=1
 EXPOSE 8999
 # init refreshes the dash_ views and the restricted role, then serves.
