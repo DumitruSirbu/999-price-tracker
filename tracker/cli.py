@@ -77,7 +77,9 @@ def main(argv=None) -> int:
                 note += f"details={fetch_details(conn, client, s.phone_hash_salt, a.limit or s.max_api_requests)} "
                 note += f"geo_filled={fill_locality_centroids(conn)} "
             if a.command in ("images", "daily"):
-                note += f"images={fetch_images(conn, client, s, a.limit or 400)} "
+                # enough listings to use the whole nightly photo budget (Dima, 2026-12-06)
+                img_listings = a.limit or -(-s.max_images // s.images_per_listing)
+                note += f"images={fetch_images(conn, client, s, img_listings)} "
             if a.command == "daily":
                 note += f"dedup={run_dedup(conn)}"
         except BudgetExhausted as e:

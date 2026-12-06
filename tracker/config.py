@@ -76,7 +76,7 @@ class Settings:
     img_max_delay: float = field(default_factory=lambda: _f("IMG_MAX_DELAY_S", 3, IMG_MAX_DELAY_FLOOR_S))
     max_api_requests: int = field(default_factory=lambda: _i("MAX_API_REQUESTS_PER_RUN", 1500, API_REQUESTS_PER_RUN_CEILING))
     max_images: int = field(default_factory=lambda: _i("MAX_IMAGES_PER_RUN", 3000, IMAGES_PER_RUN_CEILING))
-    images_per_listing: int = field(default_factory=lambda: _i("IMAGES_PER_LISTING", 8, 40))
+    images_per_listing: int = field(default_factory=lambda: _i("IMAGES_PER_LISTING", 5, 40))
     image_storage: str = field(default_factory=lambda: os.getenv("IMAGE_STORAGE", "local"))
     image_local_dir: str = field(default_factory=lambda: os.getenv("IMAGE_LOCAL_DIR", "./data/images"))
     s3_endpoint_url: str | None = field(default_factory=lambda: os.getenv("S3_ENDPOINT_URL"))
