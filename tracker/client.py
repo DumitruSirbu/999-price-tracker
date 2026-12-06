@@ -12,7 +12,8 @@ from __future__ import annotations
 import logging
 import random
 import time
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 import httpx
 
@@ -50,9 +51,9 @@ class _Pacer:
         if self.count >= self.budget:
             raise BudgetExhausted(f"{self.name}: per-run limit of {self.budget} requests reached")
         if self._last:
-            target = random.uniform(self.lo, self.hi)
+            target = random.uniform(self.lo, self.hi)  # noqa: S311 (politeness jitter, not crypto)
             if self.count and self.count % config.LONG_PAUSE_EVERY == 0:
-                target += random.uniform(*config.LONG_PAUSE_RANGE_S)
+                target += random.uniform(*config.LONG_PAUSE_RANGE_S)  # noqa: S311 (jitter, not crypto)
                 log.info("%s: taking a longer pause (%.0fs)", self.name, target)
             elapsed = time.monotonic() - self._last
             if elapsed < target:

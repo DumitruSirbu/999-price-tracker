@@ -1,0 +1,14 @@
+# Dependabot opens a PR when a dependency has a new version. CI then runs on that PR; merge only if it is green.
+# The Docker base image (python:3.12-slim) is a moving tag: each rebuild picks up 3.12 patch releases.
+# Routine updates are batched weekly. Security-fix PRs need "Dependabot security updates" on in repo settings.
+version: 2
+updates:
+  - package-ecosystem: pip          # pyproject.toml + requirements/*.txt (pip-compile lock files with hashes)
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      python-deps: { patterns: ["*"] }
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }

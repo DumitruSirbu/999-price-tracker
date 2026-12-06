@@ -14,7 +14,8 @@ ROLE = "dashboard_app"
 def init(url: str) -> None:
     """Create/refresh the dash_ views and the restricted role. Needs the scraper schema to exist."""
     with psycopg.connect(url, autocommit=False) as conn:
-        if conn.execute("SELECT to_regclass('public.listing')").fetchone()[0] is None:
+        row = conn.execute("SELECT to_regclass('public.listing')").fetchone()
+        if row is None or row[0] is None:
             raise SystemExit("Tables missing: run `tracker init` first (the scraper owns the schema).")
         conn.execute((SQL / "views.sql").read_text())
         conn.execute((SQL / "role.sql").read_text())

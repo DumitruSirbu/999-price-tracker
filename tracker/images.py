@@ -25,8 +25,7 @@ def _signed64(h: imagehash.ImageHash) -> int:
 
 
 def process(raw: bytes) -> tuple[bytes, dict]:
-    img = Image.open(io.BytesIO(raw))
-    img = img.convert("RGB")
+    img = Image.open(io.BytesIO(raw)).convert("RGB")
     meta = {
         "sha256": hashlib.sha256(raw).hexdigest(),
         "phash": _signed64(imagehash.phash(img)),
@@ -81,7 +80,8 @@ def storage_check(settings: Settings) -> str:
     st = Storage(settings)
     key, data = "_healthcheck/probe.txt", b"ok"
     st.put(key, data)
-    assert st.get(key) == data, "read-back mismatch"
+    if st.get(key) != data:  # not assert: `python -O` strips asserts and the check would always pass
+        raise RuntimeError("storage check: read-back mismatch")
     st.delete(key)
     return f"{st.kind} storage OK" + (f" (bucket {st.bucket})" if st.kind == "s3" else f" ({st.root})")
 

@@ -34,6 +34,10 @@ _Last updated: 2026-12-06_
   coloured statuses, favourites board by status, locality comparison, trends KPIs. Decision 0005 (Redesign).
   Checked on fabricated demo data in a cloud sandbox (screenshots in the PR), not yet on Dima's real data.
 
+- CI (decision 0006): GitHub Actions on PRs and main: lint (ruff), types (mypy), tests with Postgres 16,
+  hash-locked dependencies (requirements/*.txt, also used by both Dockerfiles), pip-audit, Docker builds.
+  Tests are network-guarded (tests/conftest.py). Dependabot weekly. Docker builds not yet seen green in CI.
+
 ## Next
 0. After a few nights: look at which `state` values gone ads get (owner-deleted vs hidden) and at the
    share of probably_sold that later turns reposted; tune 0004 thresholds.

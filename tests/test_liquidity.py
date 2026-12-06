@@ -1,5 +1,5 @@
 """Liquidity ("probabil vândut", decision 0004) against a real Postgres with a fake 999.md."""
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -76,7 +76,7 @@ def env(monkeypatch):
 
 
 def _ago(days):
-    return (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return (datetime.now(UTC) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def test_sold_then_cleared_by_repost(env):

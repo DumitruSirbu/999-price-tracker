@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, timedelta, timezone
+from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from . import config
@@ -89,7 +90,7 @@ class Filters:
     lot_set: bool = False
 
     @classmethod
-    def parse(cls, qp) -> "Filters":
+    def parse(cls, qp) -> Filters:
         """qp: a multi-dict (starlette QueryParams). Unknown or malformed values are dropped, never guessed."""
         g = qp.get
         many = lambda k: [v for v in qp.getlist(k) if v and len(v) <= VALUE_MAX_LEN]
@@ -153,7 +154,8 @@ class Filters:
         # Location tree (like 999's): any checked raion, locality or sector matches (OR). A locality is sent as
         # "raion::locality" because village names repeat across raions; a bare name matches it in any raion.
         if self.region or self.locality or self.sector:
-            parts, params = [], []
+            parts: list[str] = []
+            params: list[Any] = []
             if self.region:
                 parts.append("region = ANY(%s)"); params.append(self.region)
             pairs = [v.split(LOC_SEP, 1) for v in self.locality if LOC_SEP in v]
@@ -250,16 +252,16 @@ def _join(parts) -> tuple[str, list]:
 def search(conn, f: Filters) -> dict:
     parts = f.where()
     sql, params = _join(parts)
-    total = conn.execute(f"SELECT count(*) AS n FROM dash_group WHERE {sql}", params).fetchone()["n"]
+    total = conn.execute(f"SELECT count(*) AS n FROM dash_group WHERE {sql}", params).fetchone()["n"]  # noqa: S608
     order = SORTS[f.sort][1]
     rows = conn.execute(
-        f"SELECT * FROM dash_group WHERE {sql} ORDER BY {order} LIMIT %s OFFSET %s",
+        f"SELECT * FROM dash_group WHERE {sql} ORDER BY {order} LIMIT %s OFFSET %s",  # noqa: S608
         params + [config.PAGE_SIZE, (f.page - 1) * config.PAGE_SIZE]).fetchall()
     hidden = 0
     if f.uses_details():
         # Same filters minus the detail-only ones, restricted to ads still waiting for details.
         base, bparams = _join([p for p in parts if not p[2]])
-        hidden = conn.execute(f"SELECT count(*) AS n FROM dash_group WHERE {base} AND NOT has_details",
+        hidden = conn.execute(f"SELECT count(*) AS n FROM dash_group WHERE {base} AND NOT has_details",  # noqa: S608
                               bparams).fetchone()["n"]
     undecided = 0
     if not f.include_undecided:
@@ -267,7 +269,7 @@ def search(conn, f: Filters) -> dict:
         # had a scope check). Shown as a hint so an empty page is never a mystery.
         u = Filters(**{**f.__dict__, "include_undecided": True})
         usql, uparams = _join(u.where())
-        undecided = conn.execute(f"SELECT count(*) AS n FROM dash_group WHERE {usql} AND in_scope IS NULL",
+        undecided = conn.execute(f"SELECT count(*) AS n FROM dash_group WHERE {usql} AND in_scope IS NULL",  # noqa: S608
                                  uparams).fetchone()["n"]
     lot_counts = {}
     if f.cat == config.LAND:
@@ -275,8 +277,8 @@ def search(conn, f: Filters) -> dict:
         a = Filters(**{**f.__dict__, "lot": [], "lot_set": True})
         asql, aparams = _join(a.where())
         lot_counts = {(r["k"] or "unknown"): r["n"] for r in conn.execute(
-            f"SELECT lot_type AS k, count(*) AS n FROM dash_group WHERE {asql} GROUP BY 1", aparams).fetchall()}
-    badge_since = datetime.now(timezone.utc) - timedelta(days=config.BADGE_DAYS)
+            f"SELECT lot_type AS k, count(*) AS n FROM dash_group WHERE {asql} GROUP BY 1", aparams).fetchall()}  # noqa: S608
+    badge_since = datetime.now(UTC) - timedelta(days=config.BADGE_DAYS)
     for r in rows:
         r["badge"] = ("new" if r["is_new"] and r["group_first_seen_at"] >= badge_since
                       else "repost" if r["reposted_at"] and r["reposted_at"] >= badge_since else None)
@@ -358,7 +360,7 @@ def options(conn, cat: int) -> dict:
         out[col] = conn.execute(
             f"""SELECT {col} AS v, count(*) AS n FROM dash_group
                 WHERE subcategory_id = %s AND n_active > 0 AND in_scope IS NOT FALSE AND {col} IS NOT NULL
-                GROUP BY {col} ORDER BY count(*) DESC, {col}""", (cat,)).fetchall()
+                GROUP BY {col} ORDER BY count(*) DESC, {col}""", (cat,)).fetchall()  # noqa: S608
     out["statuses"] = [r["s"] for r in conn.execute(
         "SELECT DISTINCT status AS s FROM user_mark WHERE status IS NOT NULL ORDER BY 1").fetchall()]
     return out
@@ -514,7 +516,7 @@ def parse_ad_ref(text: str) -> int | None:
 
 # ---------- trends ----------
 
-def trend_series(f: "Filters") -> list[tuple[str, str, list]]:
+def trend_series(f: Filters) -> list[tuple[str, str, list]]:
     """Each checked raion, locality or sector of the location tree becomes one line on the trend chart
     (label, sql, params), at most config.TREND_MAX_SERIES. Nothing checked = one line for everything."""
     out = []
@@ -531,7 +533,7 @@ def trend_series(f: "Filters") -> list[tuple[str, str, list]]:
     return out[: config.TREND_MAX_SERIES] or [("Toate localitățile", "true", [])]
 
 
-def trend(conn, cat: int, series: list[tuple[str, str, list]], lots: list[str] = ()) -> dict:
+def trend(conn, cat: int, series: list[tuple[str, str, list]], lots: Sequence[str] = ()) -> dict:
     """Median ask and median EUR per unit per month for each series (land: only the purposes in lots)."""
     lsql, lparams = lot_cond(list(lots))
     out = {}
@@ -542,11 +544,11 @@ def trend(conn, cat: int, series: list[tuple[str, str, list]], lots: list[str] =
                        percentile_cont(0.5) WITHIN GROUP (ORDER BY eur_per_unit) AS median_unit,
                        count(eur_per_unit) AS n_unit
                 FROM dash_group_month WHERE subcategory_id = %s AND offer_type_id = %s AND {cond} AND {lsql}
-                GROUP BY month ORDER BY month""", [cat, config.OFFER_SALE, *params, *lparams]).fetchall()
+                GROUP BY month ORDER BY month""", [cat, config.OFFER_SALE, *params, *lparams]).fetchall()  # noqa: S608
     return out
 
 
-def locality_table(conn, cat: int, lots: list[str] = ()) -> list[dict]:
+def locality_table(conn, cat: int, lots: Sequence[str] = ()) -> list[dict]:
     """Current month, per locality: on-market count and medians, plus the same 3 and 12 months ago."""
     lsql, lparams = lot_cond(list(lots))
     return conn.execute(
@@ -562,7 +564,7 @@ def locality_table(conn, cat: int, lots: list[str] = ()) -> list[dict]:
            LEFT JOIN m b ON b.region IS NOT DISTINCT FROM a.region AND b.locality IS NOT DISTINCT FROM a.locality AND b.month = (cur.mo - interval '3 months')::date
            LEFT JOIN m c ON c.region IS NOT DISTINCT FROM a.region AND c.locality IS NOT DISTINCT FROM a.locality AND c.month = (cur.mo - interval '12 months')::date
            WHERE a.month = cur.mo
-           ORDER BY a.n DESC, a.locality""", [cat, config.OFFER_SALE, *lparams]).fetchall()
+           ORDER BY a.n DESC, a.locality""", [cat, config.OFFER_SALE, *lparams]).fetchall()  # noqa: S608
 
 
 # ---------- redesign (2026-12-06): sidebar counts, my list, comparison, live count ----------
@@ -581,7 +583,7 @@ def nav_counts(conn) -> dict:
 
 def count(conn, f: Filters) -> int:
     sql, params = _join(f.where())
-    return conn.execute(f"SELECT count(*) AS n FROM dash_group WHERE {sql}", params).fetchone()["n"]
+    return conn.execute(f"SELECT count(*) AS n FROM dash_group WHERE {sql}", params).fetchone()["n"]  # noqa: S608
 
 
 def my_list(conn, cat: int | None) -> list[dict]:
@@ -590,7 +592,7 @@ def my_list(conn, cat: int | None) -> list[dict]:
     cond, params = "(favorite OR mark_status IS NOT NULL)", []
     if cat is not None:
         cond += " AND subcategory_id = %s"; params.append(cat)
-    rows = conn.execute(f"SELECT * FROM dash_group WHERE {cond} ORDER BY group_first_seen_at DESC, gkey "
+    rows = conn.execute(f"SELECT * FROM dash_group WHERE {cond} ORDER BY group_first_seen_at DESC, gkey "  # noqa: S608
                         f"LIMIT %s", params + [config.MY_LIST_MAX]).fetchall()
     covers = covers_for(conn, [r["cover_listing_id"] for r in rows])
     for r in rows:
@@ -612,6 +614,6 @@ def peer_medians(conn, g: dict) -> dict | None:
                    percentile_cont(0.5) WITHIN GROUP (ORDER BY eur_per_unit) AS med_unit
             FROM dash_group WHERE subcategory_id = %s AND offer_type_id = %s AND n_active > 0
               AND in_scope IS NOT FALSE AND region IS NOT DISTINCT FROM %s AND locality = %s
-              AND gkey <> %s AND price_eur IS NOT NULL AND {lsql}""",
+              AND gkey <> %s AND price_eur IS NOT NULL AND {lsql}""",  # noqa: S608
         [g["subcategory_id"], config.OFFER_SALE, g["region"], g["locality"], g["gkey"], *lparams]).fetchone()
     return r if r and r["n"] >= config.PEER_MIN_SAMPLE else None
