@@ -1,4 +1,4 @@
-"""Backlog order (Dima, 2026-12-06): removal checks, then new ads, then land > houses > apartments."""
+"""Order: details = removal checks, new ads, then land > houses > apartments; photos = strictly by category."""
 import pytest
 
 from tests.test_pipeline import URL
@@ -54,14 +54,14 @@ def test_images_order(monkeypatch):
     with db.connect(URL) as conn:
         conn.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;"); conn.commit()
         db.init_schema(conn)
-        for i, sub, ago in [(1, 1404, 10), (2, 1406, 10), (3, 1407, 10), (4, 1404, 0)]:
+        for i, sub, ago in [(1, 1404, 10), (2, 1406, 10), (3, 1407, 10), (4, 1404, 0), (5, 1406, 0)]:
             conn.execute("""INSERT INTO listing (id, subcategory_id, first_seen_at, detail_fetched_at, features)
                             VALUES (%s, %s, now() - %s * interval '1 day', now(), %s)""",
                          (i, sub, ago, Jsonb({"14": {"value": [f"x{i}.jpg"]}})))
         conn.commit()
         order = []
-        for _ in range(4):
+        for _ in range(5):
             fetch_images(conn, NoPhotos(), Settings(), 1)
             done = {r["id"] for r in conn.execute("SELECT id FROM listing WHERE images_done")}
             order.append((done - set(order)).pop())
-        assert order == [4, 3, 2, 1]
+        assert order == [3, 5, 2, 4, 1]    # old land before a brand-new house or apartment

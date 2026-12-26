@@ -5,7 +5,7 @@ import logging
 from datetime import UTC, datetime
 
 from . import config, queries
-from .client import BudgetExhausted, Client
+from .client import Blocked, BudgetExhausted, Client
 from .db import Jsonb, eur
 from .normalize import normalize_advert
 from .places import locality_km
@@ -27,7 +27,8 @@ def save_advert(conn, n: dict, now: datetime) -> None:
     cur = conn.execute(
         f"""UPDATE listing SET {sets}, features=%(features)s, price_eur=%(price_eur)s,
                 detail_fetched_at=%(now)s, detail_needed=false, removed_at=NULL,
-                images_done = images_done AND features->'14' = %(features)s->'14'
+                -- photos unchanged? An ad without photos has no '14' key: plain = would give NULL and fail the save
+                images_done = images_done AND features->'14' IS NOT DISTINCT FROM %(features)s->'14'
             WHERE id=%(id)s RETURNING id""", params)  # noqa: S608
     if cur.fetchone() is None:  # fetched directly by id, never swept
         cols = ["id", *COLS, "features", "price_eur", "detail_fetched_at", "detail_needed"]
@@ -79,11 +80,14 @@ def fetch_details(conn, client: Client, salt: str, limit: int) -> dict:
                     first_seen_at DESC LIMIT %s""",
         (config.FRESH_AD_DAYS, list(config.BACKFILL_ORDER), limit))]
     stats = {"fetched": 0, "removed": 0}
+    bad_in_a_row = 0
     for lid in ids:
         try:
             data = client.graphql(queries.ADVERT, {"id": str(lid)})
         except BudgetExhausted:
             break
+        except Blocked:  # also a RuntimeError: must stop the run, not count as one bad ad
+            raise
         except RuntimeError as e:  # GraphQL-level error for this one ad; don't guess "removed"
             log.warning("advert %s: %s", lid, e)
             conn.execute("UPDATE listing SET detail_needed=false, state='FETCH_ERROR' WHERE id=%s", (lid,))
@@ -99,12 +103,25 @@ def fetch_details(conn, client: Client, salt: str, limit: int) -> dict:
                     save_gone_details(conn, normalize_advert(ad, salt), now)
                 except Exception as e:  # noqa: BLE001 - unexpected shape on a gone ad: keep what we had
                     conn.rollback()
-                    log.warning("advert %s (gone): details not saved: %r", lid, e)
+                    log.warning("advert %s (gone): details not saved: %s", lid, type(e).__name__)
             conn.execute("UPDATE listing SET removed_at=COALESCE(removed_at,%s), detail_needed=false, state=%s "
                          "WHERE id=%s", (now, removed_state(ad), lid))
             stats["removed"] += 1
+            bad_in_a_row = 0
         else:
-            save_advert(conn, normalize_advert(ad, salt), now)
+            try:
+                save_advert(conn, normalize_advert(ad, salt), now)
+            except Exception as e:  # one ad we can't parse or store must not cost everyone else's details and photos
+                conn.rollback()
+                bad_in_a_row += 1
+                # Type only: a database error's text carries the whole row. The ad stays queued for the next run.
+                log.warning("advert %s: not saved: %s", lid, type(e).__name__)
+                stats["not_saved"] = stats.get("not_saved", 0) + 1
+                if bad_in_a_row >= config.MAX_CONSECUTIVE_BAD:
+                    log.error("details stopped: %d ads in a row could not be saved", bad_in_a_row)
+                    break
+                continue
+            bad_in_a_row = 0
             # still public on 999 (missing from search only by paging shift or a filter change): not gone
             conn.execute("UPDATE listing SET missing_since=NULL WHERE id=%s", (lid,))
             stats["fetched"] += 1
