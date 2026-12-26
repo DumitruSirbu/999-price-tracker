@@ -20,3 +20,7 @@ runs them with `--network none` as a smoke test.
 - **mypy**: default mode (only annotated functions checked), no stubs required. Cheap now; stricter later if wanted.
 - Not done: SHA-pinning the Docker base image (python:3.12-slim floats on patch releases, which is wanted for
   security fixes); coverage thresholds; pre-commit hooks (Dima doesn't run tools locally).
+
+**Exception, 2026-12-26 (Dima).** pip-audit ignores CVE-2026-137940 while Pillow is locked at 13.0.0: a crash in
+`ImageMath` division, which neither this code nor imagehash uses, with no fixed release published yet. Every other
+finding still fails CI. Update to Pillow 13.1.0 (scheduled for 2 January 2027) and delete the exception from ci.yml.

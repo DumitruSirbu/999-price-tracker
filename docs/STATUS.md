@@ -45,6 +45,7 @@ _Last updated: 2026-12-26_
 - Fixed: `sel=` ignored ads not grouped yet (negative key); phone pages were wider than the screen.
 
 ## Next
+- When Pillow 13.1.0 is out (due 2 January 2027): update it, delete the pip-audit exception (decision 0006).
 0. After a few nights: look at which `state` values gone ads get (owner-deleted vs hidden) and at the
    share of probably_sold that later turns reposted; tune 0004 thresholds.
 1. Re-sweep with the sale-only filter (added after the first run; the first land sweep stored all offer
