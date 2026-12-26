@@ -81,6 +81,12 @@ APPROX_RADIUS_CITY_M = 6000
 # Map background. OpenStreetMap's policy (operations.osmfoundation.org/policies/tiles) asks for exactly this URL,
 # visible attribution, a Referer header (map.js) and no prefetching. Only your browser requests it.
 MAP_TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+# Satellite view (decision 0009): the national satellite orthophoto of Moldova, images from January 2025 to April 2026,
+# a public WMS of the cadastre agency (AGCC). No key. Requested by the browser, only while the view is switched on.
+MAP_SAT_URL = "https://maps2.ingeocad.md/geoserver/orthophoto/wms"
+MAP_SAT_LAYER = "orthophoto:sat_ortho_2026"
+MAP_SAT_ATTRIBUTION = ('© <a href="https://geoportalinds.gov.md">Agenția Geodezie, Cartografie și Cadastru</a>, '
+                       'imagini satelit 2025–2026')
 MAP_TILE_ATTRIBUTION = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
 
 SUBCATEGORIES = {1404: "Apartamente", 1406: "Case", 1407: "Terenuri"}
@@ -114,3 +120,7 @@ class Settings:
     # requested from outside. Another provider needs its own attribution text (HTML).
     map_tile_url: str = field(default_factory=lambda: os.getenv("MAP_TILE_URL", MAP_TILE_URL).strip())
     map_tile_attribution: str = field(default_factory=lambda: os.getenv("MAP_TILE_ATTRIBUTION", MAP_TILE_ATTRIBUTION))
+    # Satellite view: a WMS server and its layer. Empty MAP_SAT_URL = no satellite button.
+    map_sat_url: str = field(default_factory=lambda: os.getenv("MAP_SAT_URL", MAP_SAT_URL).strip())
+    map_sat_layer: str = field(default_factory=lambda: os.getenv("MAP_SAT_LAYER", MAP_SAT_LAYER).strip())
+    map_sat_attribution: str = field(default_factory=lambda: os.getenv("MAP_SAT_ATTRIBUTION", MAP_SAT_ATTRIBUTION))

@@ -36,7 +36,8 @@ Hard rules:
 
 - Map (decision 0008): a pin only for `geo_source='pin'`; anything else is drawn as approximate. 999 text reaches
   map.js through textContent only. Leaflet lives in dashboard/static/vendor (update by hand). Tiles are browser-only
-  and need the referrerPolicy in map.js.
+  and need the referrerPolicy in map.js. Satellite view (decision 0009): the cadastre agency's public WMS, also
+  browser-only, loaded only while switched on.
 
 API facts (verified 2026-12-05, POST https://999.md/graphql, header `lang: ro`):
 - searchAds(input: Ads_SearchInput) accepts pagination.limit 200. Region filter: filterId 32 / featureId 7.

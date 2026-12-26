@@ -42,6 +42,7 @@ _Last updated: 2026-12-26_
 - Map (decision 0008): `/map` with every list filter, price pins, clusters and per-village "≈" counts for ads without
   a pin; a location map on each property page. No new 999 requests. Checked in Chromium (desktop and phone) on
   fabricated data; not yet seen on Dima's real data, so the share of ads with a real pin is unknown.
+- Satellite view on both maps (decision 0009): the "Satelit" button, remembered in the browser.
 - Fixed: `sel=` ignored ads not grouped yet (negative key); phone pages were wider than the screen.
 
 ## Next

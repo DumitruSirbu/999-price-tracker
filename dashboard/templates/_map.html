@@ -2,6 +2,7 @@
 <div class="mapbox">
   <div id="map" class="map" role="region" aria-label="Harta proprietăților" data-cat="{{ f.cat }}"
     data-tiles="{{ TILE_URL }}" data-attribution="{{ TILE_ATTRIBUTION }}"
+    data-sat="{{ SAT_URL }}" data-sat-layer="{{ SAT_LAYER }}" data-sat-attribution="{{ SAT_ATTRIBUTION }}"
     {% if sel and sel.loc %}data-sel="{{ sel.gkey }}" data-sel-lat="{{ sel.loc.lat }}" data-sel-lon="{{ sel.loc.lon }}" data-sel-radius="{{ sel.loc.radius_m }}"{% endif %}></div>
   <noscript><p class="mapnote">Harta are nevoie de JavaScript. Lista funcționează și fără.</p></noscript>
 </div>

@@ -143,7 +143,8 @@ login page and for Basic auth alike; restarting the dashboard clears the lock.
 * **Map** (Hartă in the sidebar, or the switch next to the list): the same filters on a map. Price labels are the
   sellers' own pins; dashed "≈ N" badges count properties without one at their village centre and link to that list.
   Click a price for the side preview. The property page has its own map ("Locație"). Your browser loads the background from
-  OpenStreetMap; `MAP_TILE_URL=` (empty) in `.env` turns it off. Decision 0008.
+  OpenStreetMap; `MAP_TILE_URL=` (empty) in `.env` turns it off. Decision 0008. The **Satelit** button on either map
+  switches to the cadastre agency's 2025–2026 satellite images (`MAP_SAT_URL=` empty removes it; decision 0009).
 * **Trends**: median ask, €/m² and count on the market this month; where the metre is dearest (top 10 villages);
   the monthly line (€/m², price or count; stock on the market, one vote per property) from the second month on.
   Add up to 3 raions, villages or Chișinău sectors to compare them as lines.
