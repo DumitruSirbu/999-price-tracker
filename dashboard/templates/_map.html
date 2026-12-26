@@ -1,0 +1,11 @@
+{# The map itself; map.js fills it from /map/points with the page's own filters. #}
+<div class="mapbox">
+  <div id="map" class="map" role="region" aria-label="Harta proprietăților" data-cat="{{ f.cat }}"
+    data-tiles="{{ TILE_URL }}" data-attribution="{{ TILE_ATTRIBUTION }}"
+    {% if sel and sel.loc %}data-sel="{{ sel.gkey }}" data-sel-lat="{{ sel.loc.lat }}" data-sel-lon="{{ sel.loc.lon }}" data-sel-radius="{{ sel.loc.radius_m }}"{% endif %}></div>
+  <noscript><p class="mapnote">Harta are nevoie de JavaScript. Lista funcționează și fără.</p></noscript>
+</div>
+<div class="maplegend">
+  <span class="mapstat" role="status" aria-live="polite">Se încarcă…</span>
+  <label class="check"><input type="checkbox" id="map-approx" checked> <span class="vpin demo">≈</span> Arată și ce nu are pin exact, grupat pe sat</label>
+</div>

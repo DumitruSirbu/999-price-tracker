@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}999 tracker{% endblock %}</title>
 <link rel="stylesheet" href="/static/style.css?v={{ STATIC_V }}">
+{% block head %}{% endblock %}
 <script src="/static/app.js?v={{ STATIC_V }}" defer></script>
 </head>
 <body class="{% block bodyclass %}{% endblock %}">
@@ -18,6 +19,7 @@
       <a class="navitem{% if section == id %} on{% endif %}" href="/?cat={{ id }}"{% if section == id %} aria-current="page"{% endif %}>
         {{ i(CAT_ICON[id]) }}<span class="grow">{{ name }}</span><span class="count">{{ (nav.get(id) or 0)|num }}</span></a>
       {% endfor %}
+      <a class="navitem{% if section == 'map' %} on{% endif %}" href="/map"{% if section == 'map' %} aria-current="page"{% endif %}>{{ i('pin') }}<span class="grow">Hartă</span></a>
     </div>
     <div class="navgroup"><div class="navlabel">Lista mea</div>
       <a class="navitem{% if section == 'fav' %} on{% endif %}" href="/favorite">{{ i('star') }}<span class="grow">Favorite</span><span class="count">{{ nav.get('mine')|num if nav.get('mine') else '' }}</span></a>
@@ -46,6 +48,7 @@
   {% for id, name in SUBCATEGORIES.items() %}
   <a href="/?cat={{ id }}" class="{% if section == id %}on{% endif %}"><span class="pill">{{ i(CAT_ICON[id]) }}</span><span>{{ 'Apartam.' if id == 1404 else name }}</span></a>
   {% endfor %}
+  <a href="/map" class="{% if section == 'map' %}on{% endif %}"><span class="pill">{{ i('pin') }}</span><span>Hartă</span></a>
   <a href="/favorite" class="{% if section == 'fav' %}on{% endif %}"><span class="pill">{{ i('star') }}</span><span>Favorite</span></a>
   <a href="/trends" class="{% if section == 'trends' %}on{% endif %}"><span class="pill">{{ i('trend') }}</span><span>Tendințe</span></a>
 </nav>

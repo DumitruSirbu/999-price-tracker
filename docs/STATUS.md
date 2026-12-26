@@ -1,6 +1,6 @@
 # Status (single source of truth for where the project stands)
 
-_Last updated: 2026-12-06_
+_Last updated: 2026-12-26_
 
 ## Built
 - Scraper v0.1: sweep, details, images, dedup, daily; politeness floors; Postgres schema + views;
@@ -38,7 +38,14 @@ _Last updated: 2026-12-06_
   hash-locked dependencies (requirements/*.txt, also used by both Dockerfiles), pip-audit, Docker builds.
   Tests are network-guarded (tests/conftest.py). Dependabot weekly. Docker builds not yet seen green in CI.
 
+## Built (2026-12-26)
+- Map (decision 0008): `/map` with every list filter, price pins, clusters and per-village "≈" counts for ads without
+  a pin; a location map on each property page. No new 999 requests. Checked in Chromium (desktop and phone) on
+  fabricated data; not yet seen on Dima's real data, so the share of ads with a real pin is unknown.
+- Fixed: `sel=` ignored ads not grouped yet (negative key); phone pages were wider than the screen.
+
 ## Next
+- When Pillow 13.1.0 is out (due 2 January 2027): update it, delete the pip-audit exception (decision 0006).
 0. After a few nights: look at which `state` values gone ads get (owner-deleted vs hidden) and at the
    share of probably_sold that later turns reposted; tune 0004 thresholds.
 1. Re-sweep with the sale-only filter (added after the first run; the first land sweep stored all offer
@@ -48,5 +55,5 @@ _Last updated: 2026-12-06_
 4. Look at the first dedup results by hand; tune thresholds; record in docs/decisions/.
 5. Schedule daily run (launchd). Decide on R2 vs local images.
 6. Dashboard: run it on the Mac (`docker compose up -d --build dashboard`, set DASHBOARD_PASSWORD_HASH in .env via `dashboard hash-password`),
-   check pages against real data. Ideas not built: map view (needs OSM tiles), saved searches with
+   check pages against real data. Ideas not built: saved searches with
    "new matches" alerts, comparing a property to its locality's median.

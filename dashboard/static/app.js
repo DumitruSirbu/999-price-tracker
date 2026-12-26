@@ -1,6 +1,6 @@
 // Small progressive layer over the server-rendered pages. Every control still works without it
 // (plain form posts and links); with it, marks save in place, rows open a side preview, and the filter
-// drawer shows a live count. Never talks to anything but this dashboard.
+// drawer shows a live count. Never talks to anything but this dashboard. The maps are in map.js.
 (function () {
   'use strict';
   const $ = (s, el = document) => el.querySelector(s);
@@ -91,18 +91,21 @@
     history.replaceState(null, '', u);
   }
 
-  async function openPreview(row) {
-    const gkey = row.dataset.gkey;
-    const back = location.pathname + location.search;
+  async function openPreview(gkey, row) {     // row: the list's table row; none when opened from the map
+    const here = new URL(location.href);
+    if (!row) here.searchParams.set('sel', gkey);     // on the map there is no row to jump back to
+    const back = here.pathname + here.search;
     const r = await fetch(`/g/${gkey}/preview?back=${encodeURIComponent(back)}`, { credentials: 'same-origin' });
     if (!r.ok) return false;
     preview.innerHTML = await r.text();
     $$('tr.sel').forEach(t => t.classList.remove('sel'));
-    row.classList.add('sel');
+    if (row) row.classList.add('sel');
     setPanel('preview');
     setParam('sel', gkey); setParam('panel', null);
     return true;
   }
+
+  if (preview) window.dash = { openPreview, wide };     // for map.js
 
   if (preview) {
     document.addEventListener('click', async (e) => {
@@ -113,7 +116,7 @@
       if (e.target.closest('button, select, input, textarea, form') || (a && !a.hasAttribute('data-preview'))) return;
       e.preventDefault();
       if (row.classList.contains('sel')) { location.href = $('a.loc', row).href; return; }   // second click: open
-      if (!(await openPreview(row))) location.href = $('a.loc', row).href;
+      if (!(await openPreview(row.dataset.gkey, row))) location.href = $('a.loc', row).href;
     });
     preview.addEventListener('click', (e) => {
       if (e.target.closest('[data-preview-close]')) { e.preventDefault(); setPanel(null); setParam('sel', null); }

@@ -7,6 +7,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from tracker.places import locality_latlon
+
 from . import config
 
 SORTS = {
@@ -33,6 +35,8 @@ NUM_MAX = 1e12            # largest number accepted in a filter box (EUR, m2, km
 CAT_ID_MAX = 10**6        # 999 subcategory ids are 4 digits; this only rejects junk
 NEW_DAYS_MAX = 3650       # "new in the last N days": 10 years covers any history we will have
 LOC_SEP = "::"            # separates raion and locality in a locality checkbox value
+# SQL: the seller put a pin on the map. Otherwise lat/lon are empty or a village centre the scraper filled in.
+HAS_PIN = "(geo_source IS NOT DISTINCT FROM 'pin' AND lat IS NOT NULL AND lon IS NOT NULL)"
 VALUE_MAX_LEN = 200       # characters in one checkbox value (locality names are < 50)
 
 
@@ -49,6 +53,13 @@ def _num(v: str | None) -> float | None:
 def _int(v: str | None, lo: int, hi: int) -> int | None:
     x = _num(v)
     return int(x) if x is not None and lo <= x <= hi else None
+
+
+GKEY_RE = re.compile(r"-?[0-9]{1,15}")     # negative = an ad not grouped yet (see dash_listing.gkey)
+
+
+def parse_gkey(v: str | None) -> int | None:
+    return int(v) if v and GKEY_RE.fullmatch(v) else None
 
 
 @dataclass
@@ -88,6 +99,7 @@ class Filters:
     view: str = "cards"          # cards | list
     lot: list[str] = field(default_factory=list)   # land purpose keys as sent; see lots
     lot_set: bool = False
+    nopin: str | None = None       # "raion::locality": only that village's properties without their own map pin
 
     @classmethod
     def parse(cls, qp) -> Filters:
@@ -123,6 +135,8 @@ class Filters:
         )
         f.lot = [v for v in qp.getlist("lot") if v in LOT_CHOICES]
         f.lot_set = g("lot_set") == "1"
+        nopin = g("nopin") or ""
+        f.nopin = nopin if LOC_SEP in nopin and len(nopin) <= VALUE_MAX_LEN else None
         return f
 
     @property
@@ -169,6 +183,8 @@ class Filters:
                 parts.append("sector = ANY(%s)"); params.append(self.sector)
             only_sectors = not (self.region or self.locality)   # sector is known only after details
             add("(" + " OR ".join(parts) + ")", params, only_sectors)
+        if self.nopin:    # from the map: "show me the ones drawn at the village centre"
+            add(f"NOT {HAS_PIN} AND COALESCE(region, '') || %s || locality = %s", [LOC_SEP, self.nopin])
         if self.lots:     # known from the title, so not a details-only filter
             add(*lot_cond(self.lots))
         if self.price_min is not None:
@@ -584,6 +600,57 @@ def nav_counts(conn) -> dict:
 def count(conn, f: Filters) -> int:
     sql, params = _join(f.where())
     return conn.execute(f"SELECT count(*) AS n FROM dash_group WHERE {sql}", params).fetchone()["n"]  # noqa: S608
+
+
+def map_points(conn, f: Filters) -> dict:
+    """Everything the filters match, for the map, so that pins + villages + unplaced = the list's total:
+    pins      properties with the seller's own map pin
+    villages  the rest, counted per village and placed at its centre; never drawn as if they were exact
+    unplaced  how many have no village, or one whose position we do not know"""
+    sql, params = _join(f.where())
+    n_pins = conn.execute(f"SELECT count(*) AS n FROM dash_group WHERE {sql} AND {HAS_PIN}",  # noqa: S608
+                          params).fetchone()["n"]
+    rows = conn.execute(
+        f"""SELECT gkey, id, lat, lon, price_eur, title, locality, sector, favorite, mark_status, n_active
+            FROM dash_group WHERE {sql} AND {HAS_PIN}
+            ORDER BY {SORTS['new'][1]} LIMIT %s""", [*params, config.MAP_MAX_POINTS]).fetchall()  # noqa: S608
+    pins = [{"k": r["gkey"], "id": r["id"], "lat": r["lat"], "lon": r["lon"], "price": r["price_eur"],
+             "title": r["title"] or "", "place": ", ".join(x for x in (r["locality"], r["sector"]) if x),
+             "fav": r["favorite"], "rejected": r["mark_status"] == "respins", "gone": r["n_active"] == 0}
+            for r in rows]
+    villages, unplaced = [], 0
+    for r in conn.execute(
+            f"""SELECT region, locality, count(*) AS n, avg(lat) AS lat, avg(lon) AS lon
+                FROM dash_group WHERE {sql} AND NOT {HAS_PIN} GROUP BY 1, 2 ORDER BY 3 DESC, 1, 2""",  # noqa: S608
+            params).fetchall():
+        at = approx_latlon(r)
+        if at is None:
+            unplaced += r["n"]
+        else:
+            villages.append({"key": f"{r['region'] or ''}{LOC_SEP}{r['locality']}", "name": r["locality"],
+                             "n": r["n"], "lat": at[0], "lon": at[1]})
+    return {"pins": pins, "n_pins": n_pins, "villages": villages, "unplaced": unplaced}
+
+
+def approx_latlon(r: dict) -> tuple[float, float] | None:
+    """Village centre for a row without its own pin: the one the scraper learned from pinned ads, else GeoNames."""
+    if not r["locality"]:
+        return None
+    if r["lat"] is not None and r["lon"] is not None:
+        return r["lat"], r["lon"]
+    return locality_latlon(r["locality"], r["region"])
+
+
+def location(g: dict) -> dict | None:
+    """Where to draw one property: {lat, lon, exact, radius_m}, or None when we have no idea."""
+    if g["geo_source"] == "pin" and g["lat"] is not None and g["lon"] is not None:
+        return {"lat": g["lat"], "lon": g["lon"], "exact": True, "radius_m": 0}
+    at = approx_latlon(g)
+    if at is None:
+        return None
+    city = g["locality"].lower().startswith("chișinău")
+    return {"lat": at[0], "lon": at[1], "exact": False,
+            "radius_m": config.APPROX_RADIUS_CITY_M if city else config.APPROX_RADIUS_M}
 
 
 def my_list(conn, cat: int | None) -> list[dict]:

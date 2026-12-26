@@ -88,11 +88,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     tpl.env.filters.update(eur=charts.eur, num=_fmt_num, date=_fmt_date)
     # Cache-busting: the browser keeps style.css; a new version must get a new URL or new pages render unstyled.
     static_v = hashlib.sha256((HERE / "static" / "style.css").read_bytes()
-                              + (HERE / "static" / "app.js").read_bytes()).hexdigest()[:10]
+                              + (HERE / "static" / "app.js").read_bytes()
+                              + (HERE / "static" / "map.js").read_bytes()).hexdigest()[:10]
     tpl.env.globals.update(SUBCATEGORIES=config.SUBCATEGORIES, AD_URL=config.AD_URL, LAND=config.LAND,
                            CONFIDENCE_RO=queries.CONFIDENCE_RO, STATUS_UI=config.STATUS_UI, CAT_ICON=CAT_ICON,
                            CAT_SINGULAR=CAT_SINGULAR, LOT_TYPE_RO=LOT_TYPE_RO, MONTHS_RO=MONTHS_RO,
-                           STATIC_V=static_v)
+                           STATIC_V=static_v, TILE_URL=s.map_tile_url, TILE_ATTRIBUTION=s.map_tile_attribution)
     # Session cookies are signed with a random key made at startup and never stored (decision 0007). Anything kept
     # in .env next to the hash would let whoever reads .env forge a login without the password. Cost: a restart
     # (or a new password, which needs one) logs everyone out. Cookie value = "<expiry unix s>.<hmac>".
@@ -244,13 +245,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if g is None:
             return None
         g["cover"] = queries.covers_for(conn, [g["cover_listing_id"]]).get(g["cover_listing_id"])
+        g["loc"] = queries.location(g)
         g["n_photos"] = len(queries.photos(conn, [a["id"] for a in queries.group_ads(conn, gkey)]))
         return g
 
     @app.get("/", response_class=HTMLResponse)
     def listings(request: Request):
+        return _listings(request, mapmode=False)
+
+    @app.get("/map", response_class=HTMLResponse)
+    def map_page(request: Request):
+        """The same filters, tabs and side preview as the list, drawn on a map (map.js loads /map/points)."""
+        return _listings(request, mapmode=True)
+
+    @app.get("/map/points")
+    def map_points(request: Request):
         f = queries.Filters.parse(request.query_params)
-        sel_key = queries._int(request.query_params.get("sel"), -10**15, 10**15)
+        f.nopin = None          # a list-only filter (see _listings)
+        with db() as conn:
+            return JSONResponse(queries.map_points(conn, f))
+
+    def _listings(request: Request, mapmode: bool):
+        f = queries.Filters.parse(request.query_params)
+        if mapmode:
+            f.nopin = None      # "properties without a pin, in this village" is a list the map links to
+        sel_key = queries.parse_gkey(request.query_params.get("sel"))
         with db() as conn:
             if "cat" not in request.query_params:
                 f.cat = queries.busiest_category(conn)
@@ -259,7 +278,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             sel = _preview_row(conn, sel_key) if sel_key else None
             rows = res["rows"]
             return page(request, "listings.html", conn, {
-                "f": f, "res": res, "opts": opts, "sorts": queries.SORTS, "section": f.cat,
+                "f": f, "res": res, "opts": opts, "sorts": queries.SORTS,
+                "section": "map" if mapmode else f.cat, "mapmode": mapmode, "base": "/map" if mapmode else "/",
                 "exit_choices": queries.EXIT_CHOICES, "lot_choices": queries.LOT_CHOICES,
                 "room_choices": queries.ROOM_CHOICES, "page": f.page,
                 "pages": min(max(1, -(-res["total"] // config.PAGE_SIZE)), config.MAX_PAGE),
@@ -345,7 +365,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "g": g, "ads": ads, "extra": extra, "obs": obs, "photos": photos, "overrides": ovr, "ev": ev,
                 "chart": chart, "colors": colors, "gkey": gkey, "group_url": _group_url(gkey), "peer": peer,
                 "price_changed": price_changed, "section": g["subcategory_id"],
-                "msg": request.query_params.get("msg")})
+                "loc": queries.location(g), "msg": request.query_params.get("msg")})
 
     def _back(gkey: int, msg: str) -> RedirectResponse:
         return RedirectResponse(f"{_group_url(gkey)}?{urlencode({'msg': msg})}", status_code=303)

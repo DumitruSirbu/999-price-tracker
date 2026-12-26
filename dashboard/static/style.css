@@ -1,5 +1,6 @@
 /* 999 tracker dashboard, redesign 2026-12-06 (design: "999 tracker: redesign", Componente și stări).
-   Colours, type and radii are the design's tokens; nothing here loads from outside this server. */
+   Colours, type and radii are the design's tokens; nothing here loads from outside this server
+   (the maps' background tiles do, from the browser: static/map.js). */
 @font-face { font-family:"Roboto"; font-style:normal; font-weight:100 900; font-display:swap; src:url(/static/fonts/roboto-latin.woff2) format("woff2"); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
 @font-face { font-family:"Roboto"; font-style:normal; font-weight:100 900; font-display:swap; src:url(/static/fonts/roboto-latin-ext.woff2) format("woff2"); unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
 @font-face { font-family:"Roboto"; font-style:normal; font-weight:100 900; font-display:swap; src:url(/static/fonts/roboto-cyrillic.woff2) format("woff2"); unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116; }
@@ -360,6 +361,36 @@ details summary { cursor:pointer; color:var(--primary); font-weight:500; margin-
 .trendtable td:not(:first-child), .trendtable th:not(:first-child) { text-align:right; }
 .trendtable td { height:48px; } .trendtable td:first-child, .trendtable th:first-child { padding-left:20px; } .trendtable td:last-child, .trendtable th:last-child { padding-right:20px; } .trendtable td a { color:var(--text); }
 
+/* ---------- maps ---------- */
+/* isolation keeps Leaflet's z-indexes (up to 1000) under the drawer, the bottom bar and the toast */
+.mapbox { position:relative; isolation:isolate; border:1px solid var(--line); border-radius:16px; overflow:hidden; background:var(--container); }
+.map { height:max(440px, calc(100vh - 250px)); background:var(--container); font:400 14px/20px var(--font); }
+.map.prop { height:380px; }
+.leaflet-container a { color:var(--primary); }
+.leaflet-container .leaflet-control-attribution { font:400 11px/16px var(--font); }
+.mapnote { position:absolute; left:50%; top:12px; transform:translateX(-50%); z-index:1000; margin:0; background:var(--accent-c); color:var(--on-accent-c); border-radius:8px; padding:8px 12px; font-size:13px; line-height:18px; max-width:80%; }
+.maplegend { display:flex; justify-content:space-between; align-items:center; gap:4px 20px; flex-wrap:wrap; margin-top:8px; color:var(--text3); font-size:14px; }
+.maplinks { display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin:12px 0 0; }
+.approxnote { display:flex; gap:10px; margin:0 0 12px; background:var(--accent-c); color:var(--on-accent-c); border-radius:8px; padding:10px 12px; font-size:14px; line-height:20px; }
+.catseg { margin-bottom:8px; }
+.mk { width:0 !important; height:0 !important; }     /* the icon is a point; its label is centred on it below */
+.ppin, .vpin, .cpin { position:absolute; transform:translate(-50%,-50%); display:flex; align-items:center; justify-content:center; white-space:nowrap; cursor:pointer; font:600 13px/18px var(--font); }
+.ppin { transform:translate(-50%, calc(-100% - 5px)); padding:2px 8px; border-radius:8px; background:var(--primary); color:#fff; border:1px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.35); }
+.ppin::after { content:""; position:absolute; left:50%; bottom:-5px; margin-left:-5px; border:5px solid transparent; border-top-color:var(--primary); border-bottom:0; }
+.ppin:hover, .leaflet-marker-icon:focus-visible .ppin { background:var(--on-primary-c); }
+.ppin.fav { background:var(--accent); } .ppin.fav::after { border-top-color:var(--accent); }
+.ppin.dim { background:#6F7977; } .ppin.dim::after { border-top-color:#6F7977; }
+.cpin { min-width:38px; height:38px; padding:0 8px; border-radius:19px; background:var(--primary-c); color:var(--on-primary-c); border:2px solid var(--primary); box-shadow:0 1px 4px rgba(0,0,0,.25); }
+.vpin { transform:translate(-50%, 21px); padding:1px 8px; border-radius:12px; border:1.5px dashed var(--outline-strong); background:rgba(255,255,255,.92); color:var(--text3); font-weight:500; font-size:12px; }
+/* ^ below its point: pins cluster right on village centres and would cover it */
+.vpin.demo { position:static; transform:none; display:inline-flex; }
+.map:not(.near) .vpin .vname { display:none; }       /* village names only once zoomed in, or they overlap */
+.spin { position:absolute; width:26px; height:26px; transform:translate(-50%,-50%); border-radius:50%; background:#1D5FD1; border:3px solid #fff; box-shadow:0 0 0 5px rgba(29,95,209,.35), 0 2px 6px rgba(0,0,0,.4); }
+.spin::after { content:""; position:absolute; inset:6px; border-radius:50%; background:#fff; }
+.mappop { display:flex; flex-direction:column; gap:4px; min-width:180px; }
+.mappop b { font-size:17px; line-height:24px; }
+.leaflet-bar button { width:34px; height:34px; display:flex; align-items:center; justify-content:center; background:var(--surface); border:0; color:var(--text3); cursor:pointer; padding:0; border-radius:4px; }
+
 /* ---------- login ---------- */
 .loginpage { background:var(--container); min-height:100vh; display:flex; align-items:center; justify-content:center; }
 .login { width:420px; max-width:calc(100vw - 32px); background:var(--surface); border-radius:24px; padding:40px 36px 28px; }
@@ -395,17 +426,19 @@ details summary { cursor:pointer; color:var(--primary); font-weight:500; margin-
   .bottomnav { display:flex; position:fixed; left:0; right:0; bottom:0; z-index:30; background:var(--container); border-top:1px solid var(--line); padding:8px 4px calc(8px + env(safe-area-inset-bottom)); }
   .bottomnav a { flex:1; display:flex; flex-direction:column; align-items:center; gap:4px; color:var(--text3); font:500 12px/16px var(--font); }
   .bottomnav a:hover { text-decoration:none; }
-  .bottomnav .pill { display:flex; padding:4px 18px; border-radius:16px; }
+  .bottomnav .pill { display:flex; padding:4px 14px; border-radius:16px; }
   .bottomnav a.on { color:var(--text); } .bottomnav a.on .pill { background:var(--primary-c); color:var(--on-primary-c); }
   .pagehead h1 { font-size:24px; }
   .pagehead .searchbox { display:none; order:5; width:100%; }
   body.search-open .pagehead .searchbox { display:flex; }
-  .toolbar { flex-direction:column; align-items:stretch; }
+  .toolbar { flex-direction:column; align-items:stretch; flex-wrap:nowrap; }   /* wrapping would let the pills widen the page */
   .fpills { flex-wrap:nowrap; overflow-x:auto; padding-bottom:4px; }
   .viewctl { justify-content:space-between; }
   .kpis { grid-template-columns:minmax(0,1fr); }
   .board { grid-template-columns:minmax(0,1fr); overflow:visible; }
-  .toolbar .seg { display:none; }
+  .toolbar .seg .v-cards { display:none; }      /* on a phone the list already looks like cards */
+  .map { height:max(380px, calc(100vh - 340px)); } .map.prop { height:300px; }
+  .catseg { display:flex; } .catseg a { flex:1; justify-content:center; padding:0 6px; }
   .adlist li { grid-template-columns:1fr auto; }
   /* list rows become cards: photo left, text right */
   .tablewrap { background:none; border:0; overflow:visible; }

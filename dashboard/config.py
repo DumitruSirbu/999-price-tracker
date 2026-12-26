@@ -71,6 +71,18 @@ SCRYPT_MIN_BYTES = 16
 # Shortest password `dashboard hash-password` accepts (characters).
 PASSWORD_MIN_LEN = 12
 
+# Map: most pins sent to the browser at once (count). Above every category's size today (~32k ads over three
+# categories); it bounds the response (~3 MB). When reached, the page says so.
+MAP_MAX_POINTS = 20000
+# Circle drawn around a village centre for a property without its own pin (metres): villages here are 2-3 km
+# across, Chișinău about 12 km.
+APPROX_RADIUS_M = 1500
+APPROX_RADIUS_CITY_M = 6000
+# Map background. OpenStreetMap's policy (operations.osmfoundation.org/policies/tiles) asks for exactly this URL,
+# visible attribution, a Referer header (map.js) and no prefetching. Only your browser requests it.
+MAP_TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+MAP_TILE_ATTRIBUTION = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
+
 SUBCATEGORIES = {1404: "Apartamente", 1406: "Case", 1407: "Terenuri"}
 LAND = 1407
 OFFER_SALE = 776           # "Vând"; the scraper tracks only this since the first run
@@ -98,3 +110,7 @@ class Settings:
     # Property page only: for ads whose photos the scraper has not stored yet, let the BROWSER load them from 999's
     # CDN (like opening the ad on 999). The dashboard server itself never requests 999. 0 turns it off.
     photo_fallback_999: bool = field(default_factory=lambda: os.getenv("PHOTO_FALLBACK_999", "1") != "0")
+    # Map background tiles, loaded by the browser. Empty MAP_TILE_URL = no background, pins only, nothing
+    # requested from outside. Another provider needs its own attribution text (HTML).
+    map_tile_url: str = field(default_factory=lambda: os.getenv("MAP_TILE_URL", MAP_TILE_URL).strip())
+    map_tile_attribution: str = field(default_factory=lambda: os.getenv("MAP_TILE_ATTRIBUTION", MAP_TILE_ATTRIBUTION))

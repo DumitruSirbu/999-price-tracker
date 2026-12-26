@@ -57,9 +57,14 @@ jobs:
       - name: Tests (pytest, against Postgres 16)
         run: pytest -q
       - name: Known vulnerabilities in locked dependencies (pip-audit)
+        # One exception (Dima, 2026-12-26, decision 0006): CVE-2026-137940, a crash in Pillow's ImageMath, which
+        # nothing here uses. No fixed release yet (13.1.0 is due 2 January 2027). It applies to Pillow 13.0.0 only, so
+        # updating Pillow ends it by itself; delete it then.
         run: |
           for f in requirements/scraper.txt requirements/dashboard.txt requirements/dev.txt; do
-            echo "== $f"; pip-audit --disable-pip --require-hashes --progress-spinner off -r "$f"
+            ignore=(); if grep -q '^pillow==13\.0\.0 ' "$f"; then ignore=(--ignore-vuln CVE-2026-137940); fi
+            echo "== $f ${ignore[*]}"
+            pip-audit --disable-pip --require-hashes --progress-spinner off "${ignore[@]}" -r "$f"
           done
 
   docker:
