@@ -1,5 +1,6 @@
 // The two maps: every property the filters match (#map, on /map) and one property (#propmap, on its page).
-// Data comes from this dashboard; only the background tiles come from outside (OpenStreetMap by default).
+// Data comes from this dashboard; only the backgrounds come from outside: OpenStreetMap
+// and, when switched on, the cadastre agency's satellite images.
 // Titles and village names are 999 text, so they only ever go in through textContent.
 (function () {
   'use strict';
@@ -10,7 +11,8 @@
   const FIT_MAX_ZOOM = 14;        // "fit everything" never goes closer than this, even for one pin
   const NAMES_ZOOM = 12;          // village names appear next to the ≈ counts from this zoom
   const CLUSTER_PX = 55, CLUSTER_NEAR_PX = 30, NEAR_ZOOM = 16;   // pins closer than this many px merge
-  const VIEW_KEY = 'dash-map-view';
+  const VIEW_KEY = 'dash-map-view', BACKGROUND_KEY = 'dash-map-background';
+  const SAT_TILE_PX = 512;        // side of one satellite image
 
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
@@ -27,18 +29,61 @@
     : p >= 1000 ? (p / 1000).toFixed(1).replace(/\.0$/, '').replace('.', ',') + 'k'
     : String(Math.round(p));
 
-  function makeMap(box, opts) {
-    const map = L.map(box, { maxZoom: MAX_ZOOM, ...opts });
-    if (box.dataset.tiles) {
-      const tiles = L.tileLayer(box.dataset.tiles, {
-        maxZoom: MAX_ZOOM, attribution: box.dataset.attribution,
+  // The street map, the satellite view, and the button that switches between them. The choice is remembered in this
+  // browser, for both maps.
+  function backgrounds(map, box) {
+    const d = box.dataset;
+    const layer = {
+      street: d.tiles && L.tileLayer(d.tiles, {
+        maxZoom: MAX_ZOOM, attribution: d.attribution,
         // The dashboard's pages send no Referer to other sites; OpenStreetMap refuses tiles without one.
         // This sends the site's address only (http://localhost:8999/), never the page or its filters.
         referrerPolicy: 'strict-origin-when-cross-origin',
-      }).addTo(map);
-      tiles.once('tileerror', () => box.parentElement.append(
-        el('p', 'mapnote', 'Fundalul hărții nu se încarcă. Pozițiile rămân corecte.')));
+      }),
+      // The server draws every WMS image on request: fewer, larger ones, and none while the map is still moving.
+      satellite: d.sat && L.tileLayer.wms(d.sat, {
+        layers: d.satLayer, format: 'image/jpeg', maxZoom: MAX_ZOOM, tileSize: SAT_TILE_PX, updateWhenIdle: true,
+        updateWhenZooming: false, attribution: d.satAttribution,
+      }),
+    };
+    let note = null;
+    const clearNote = () => { if (note) note.remove(); note = null; };
+    Object.values(layer).filter(Boolean).forEach(l => l.on('tileerror', () => {
+      if (note || !map.hasLayer(l)) return;
+      note = el('p', 'mapnote', l === layer.satellite ? 'Imaginile din satelit nu se încarcă acum. Pozițiile rămân corecte.'
+        : 'Fundalul hărții nu se încarcă. Pozițiile rămân corecte.');
+      box.parentElement.append(note);
+    }));
+    const button = el('button', 'satbtn');
+    button.type = 'button';
+    function use(name) {
+      clearNote();
+      Object.values(layer).filter(Boolean).forEach(l => l.remove());
+      if (layer[name]) layer[name].addTo(map);
+      button.textContent = name === 'satellite' ? 'Hartă' : 'Satelit';
+      button.title = name === 'satellite' ? 'Arată harta cu străzi' : 'Arată imaginile din satelit';
+      button.dataset.now = name;
     }
+    let choice = null;
+    try { choice = localStorage.getItem(BACKGROUND_KEY); } catch (_) { /* storage off */ }
+    use(choice === 'satellite' && layer.satellite ? 'satellite' : 'street');
+    if (!layer.satellite) return;
+    const Switch = L.Control.extend({ options: { position: 'topright' }, onAdd() {
+      const bar = L.DomUtil.create('div', 'leaflet-bar');
+      L.DomEvent.disableClickPropagation(bar);
+      button.onclick = () => {
+        use(button.dataset.now === 'satellite' ? 'street' : 'satellite');
+        try { localStorage.setItem(BACKGROUND_KEY, button.dataset.now); } catch (_) { /* storage off */ }
+      };
+      bar.append(button);
+      return bar;
+    } });
+    map.addControl(new Switch());
+  }
+
+  function makeMap(box, opts) {
+    const map = L.map(box, { maxZoom: MAX_ZOOM, ...opts });
+    backgrounds(map, box);
     new ResizeObserver(() => map.invalidateSize({ pan: false })).observe(box);   // side panel opened or closed
     return map;
   }

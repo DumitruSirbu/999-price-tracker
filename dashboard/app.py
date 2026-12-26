@@ -93,7 +93,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     tpl.env.globals.update(SUBCATEGORIES=config.SUBCATEGORIES, AD_URL=config.AD_URL, LAND=config.LAND,
                            CONFIDENCE_RO=queries.CONFIDENCE_RO, STATUS_UI=config.STATUS_UI, CAT_ICON=CAT_ICON,
                            CAT_SINGULAR=CAT_SINGULAR, LOT_TYPE_RO=LOT_TYPE_RO, MONTHS_RO=MONTHS_RO,
-                           STATIC_V=static_v, TILE_URL=s.map_tile_url, TILE_ATTRIBUTION=s.map_tile_attribution)
+                           STATIC_V=static_v, TILE_URL=s.map_tile_url, TILE_ATTRIBUTION=s.map_tile_attribution,
+                           SAT_URL=s.map_sat_url, SAT_LAYER=s.map_sat_layer, SAT_ATTRIBUTION=s.map_sat_attribution)
     # Session cookies are signed with a random key made at startup and never stored (decision 0007). Anything kept
     # in .env next to the hash would let whoever reads .env forge a login without the password. Cost: a restart
     # (or a new password, which needs one) logs everyone out. Cookie value = "<expiry unix s>.<hmac>".

@@ -52,11 +52,12 @@
     {% if loc %}
     {% if not loc.exact %}<p class="approxnote">{{ i('info', 18) }}<span><b>Locație aproximativă.</b> {{ 'Vânzătorul nu a pus un pin pe hartă' if g.has_details else 'Detaliile anunțului nu sunt descărcate încă' }}, așa că cercul arată doar centrul localității {{ g.locality }}.</span></p>{% endif %}
     <div class="mapbox"><div id="propmap" class="map prop" role="region" aria-label="Locația proprietății" data-lat="{{ loc.lat }}" data-lon="{{ loc.lon }}" data-radius="{{ loc.radius_m }}"
-      data-tiles="{{ TILE_URL }}" data-attribution="{{ TILE_ATTRIBUTION }}"></div></div>
+      data-tiles="{{ TILE_URL }}" data-attribution="{{ TILE_ATTRIBUTION }}"
+    data-sat="{{ SAT_URL }}" data-sat-layer="{{ SAT_LAYER }}" data-sat-attribution="{{ SAT_ATTRIBUTION }}"></div></div>
     {% set lotq = ('&lot=' ~ (g.lot_type or 'unknown')) if g.subcategory_id == LAND else '' %}
     <p class="maplinks">
       <a class="btn tonal" href="/map?cat={{ g.subcategory_id }}{{ lotq }}&amp;sel={{ gkey }}&amp;near=1">{{ i('pin', 18) }} Vezi ce e în jur</a>
-      <a class="textbtn" href="https://www.google.com/maps/search/?api=1&amp;query={{ loc.lat }},{{ loc.lon }}" target="_blank" rel="noopener noreferrer">{{ i('external', 18) }} Google Maps (satelit)</a>
+      <a class="textbtn" href="https://www.google.com/maps/search/?api=1&amp;query={{ loc.lat }},{{ loc.lon }}" target="_blank" rel="noopener noreferrer">{{ i('external', 18) }} Google Maps</a>
     </p>
     {% else %}<p class="muted">Nu știm încă unde e: anunțul nu are pin, iar localitatea nu e în lista noastră.</p>{% endif %}
   </section>

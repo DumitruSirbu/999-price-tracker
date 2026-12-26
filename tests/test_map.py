@@ -121,6 +121,13 @@ def test_map_background_can_be_turned_off(pinned):
     assert 'data-tiles=""' in _client(map_tile_url="").get("/map").text
 
 
+@needs_db
+def test_satellite_view_on_both_maps_and_removable(pinned):
+    for path in ("/map", "/p/2"):
+        assert 'data-sat="https://maps2.ingeocad.md/' in _client().get(path).text, path
+        assert 'data-sat=""' in _client(map_sat_url="").get(path).text, path
+
+
 def test_map_assets_and_rules():
     import tomllib
     pkg = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["setuptools"]["package-data"]["dashboard"]

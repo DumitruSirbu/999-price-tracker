@@ -389,6 +389,7 @@ details summary { cursor:pointer; color:var(--primary); font-weight:500; margin-
 .spin::after { content:""; position:absolute; inset:6px; border-radius:50%; background:#fff; }
 .mappop { display:flex; flex-direction:column; gap:4px; min-width:180px; }
 .mappop b { font-size:17px; line-height:24px; }
+.leaflet-bar button.satbtn { width:auto; padding:0 12px; font:500 14px/20px var(--font); }
 .leaflet-bar button { width:34px; height:34px; display:flex; align-items:center; justify-content:center; background:var(--surface); border:0; color:var(--text3); cursor:pointer; padding:0; border-radius:4px; }
 
 /* ---------- login ---------- */
