@@ -105,6 +105,16 @@
     return true;
   }
 
+  // The preview's photos: the next or previous one, round and round.
+  function showPhoto(box, step) {
+    const keys = box.dataset.photos.split(' '), n = keys.length;
+    const at = (Number(box.dataset.at || 0) + step + n) % n;
+    box.dataset.at = at;
+    $('img', box).src = '/photo/' + keys[at];
+    $('.count .i', box).textContent = at + 1;
+    new Image().src = '/photo/' + keys[(at + step + n) % n];     // have the following one ready
+  }
+
   if (preview) window.dash = { openPreview, wide };     // for map.js
 
   if (preview) {
@@ -120,6 +130,12 @@
     });
     preview.addEventListener('click', (e) => {
       if (e.target.closest('[data-preview-close]')) { e.preventDefault(); setPanel(null); setParam('sel', null); }
+      const step = e.target.closest('[data-photo-step]');
+      if (step) showPhoto(step.closest('.pvphoto'), +step.dataset.photoStep);
+    });
+    preview.addEventListener('keydown', (e) => {     // ← → while an arrow button has the focus
+      const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key], box = e.target.closest('.pvphoto[data-photos]');
+      if (step && box) { e.preventDefault(); showPhoto(box, step); }
     });
   }
 

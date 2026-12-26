@@ -4,10 +4,16 @@
 {% set unit = 'ar' if g.subcategory_id == LAND else 'm²' %}
 {% set url = '/p/%d' % g.gkey if g.gkey > 0 else '/a/%d' % g.id %}
 <div class="preview" data-gkey="{{ g.gkey }}">
-  <div class="pvphoto">
+  {# from the map, the property opens in a new tab, so the map stays where it was #}
+  {% set newtab = here.startswith('/map') %}
+  <div class="pvphoto"{% if g.photos|length > 1 %} data-photos="{{ g.photos|join(' ') }}"{% endif %}>
     {% if g.cover %}<img src="/photo/{{ g.cover }}" alt="">{% else %}<span class="nophoto">{{ i('camera', 24) }}<span>fără foto încă</span></span>{% endif %}
     <a class="iconbtn round close" href="{{ close_url }}" data-preview-close aria-label="Închide">{{ i('close') }}</a>
-    {% if g.n_photos %}<span class="count">{{ i('camera', 14) }} 1 / {{ g.n_photos }}</span>{% endif %}
+    {% if g.photos|length > 1 %}
+    <button type="button" class="nav prev" data-photo-step="-1" aria-label="Poza anterioară">{{ i('left') }}</button>
+    <button type="button" class="nav next" data-photo-step="1" aria-label="Poza următoare">{{ i('right') }}</button>
+    {% endif %}
+    {% if g.photos %}<span class="count">{{ i('camera', 14) }} <span class="i">1</span> / {{ g.photos|length }}</span>{% endif %}
   </div>
   <div class="pvbody">
     <div class="pricerow"><span class="bigprice">{{ g.price_eur|eur }}</span>{% if g.eur_per_unit %}<span class="unitp">{{ g.eur_per_unit|num }} €/{{ unit }}</span>{% endif %}</div>
@@ -34,7 +40,7 @@
       <textarea id="pv-note" name="note" rows="3" maxlength="4000" placeholder="Scrie o notă">{{ g.mark_note or '' }}</textarea>
       <button type="submit" class="btn tonal">Salvează</button>
     </form>
-    <a class="btn primary block" href="{{ url }}">Deschide proprietatea</a>
+    <a class="btn primary block" href="{{ url }}"{% if newtab %} target="_blank" rel="noopener"{% endif %}>Deschide proprietatea</a>
     <a class="textbtn center" href="{{ AD_URL.format(id=g.id) }}" target="_blank" rel="noopener">{{ i('external', 18) }} Vezi pe 999.md</a>
   </div>
 </div>

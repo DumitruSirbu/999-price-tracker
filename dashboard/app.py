@@ -247,7 +247,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return None
         g["cover"] = queries.covers_for(conn, [g["cover_listing_id"]]).get(g["cover_listing_id"])
         g["loc"] = queries.location(g)
-        g["n_photos"] = len(queries.photos(conn, [a["id"] for a in queries.group_ads(conn, gkey)]))
+        stored = queries.photos(conn, [a["id"] for a in queries.group_ads(conn, gkey)])
+        # the cover first (it is the picture shown in the list), then every other stored photo of the property
+        g["photos"] = ([g["cover"]] if g["cover"] else []) + [k for k in stored if k != g["cover"]]
         return g
 
     @app.get("/", response_class=HTMLResponse)

@@ -128,6 +128,31 @@ def test_satellite_view_on_both_maps_and_removable(pinned):
         assert 'data-sat=""' in _client(map_sat_url="").get(path).text, path
 
 
+@needs_db
+def test_preview_has_every_stored_photo_cover_first(pinned):
+    from tracker import db as tdb
+    key = lambda c: f"{c * 2}/{c * 64}.webp"
+    with tdb.connect(URL) as owner:      # property 1 = ads 101 (gone) and 102; one photo of 102 is not stored
+        for pid, ad, pos, k in ((1, 102, 0, key("a")), (2, 102, 1, key("b")), (3, 101, 0, key("c")), (4, 102, 2, None)):
+            owner.execute("INSERT INTO photo (id, source_name, storage_key) VALUES (%s,%s,%s)", (pid, f"{pid}.jpg", k))
+            owner.execute("INSERT INTO listing_photo (listing_id, position, photo_id) VALUES (%s,%s,%s)", (ad, pos, pid))
+        owner.commit()
+    c = _client()
+    many = c.get("/g/1/preview?back=/map").text
+    assert f'data-photos="{key("a")} {key("b")} {key("c")}"' in many and "</span> / 3</span>" in many
+    assert many.count("data-photo-step") == 2
+    assert "data-photo-step" not in c.get("/g/2/preview?back=/map").text          # no photos: no arrows
+
+
+@needs_db
+def test_property_opens_in_a_new_tab_from_the_map_only(pinned):
+    c = _client()
+    link = lambda html: re.search(r"<a [^>]*>Deschide proprietatea", html).group(0)
+    assert 'target="_blank"' in link(c.get("/g/2/preview?back=/map%3Fcat%3D1404").text)
+    assert 'target="_blank"' in link(c.get("/map?cat=1404&sel=2").text)           # after a reload too
+    assert "target=" not in link(c.get("/g/2/preview?back=/%3Fcat%3D1404").text)
+
+
 def test_map_assets_and_rules():
     import tomllib
     pkg = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["setuptools"]["package-data"]["dashboard"]
