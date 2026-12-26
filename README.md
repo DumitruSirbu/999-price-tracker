@@ -142,7 +142,8 @@ login page and for Basic auth alike; restarting the dashboard clears the lock.
   favourite/status/note, and "same object" / "not the same object" fixes (applied at the next scraper run).
 * **Map** (Hartă in the sidebar, or the switch next to the list): the same filters on a map. Price labels are the
   sellers' own pins; dashed "≈ N" badges count properties without one at their village centre and link to that list.
-  Click a price for the side preview. The property page has its own map ("Locație"). Your browser loads the background from
+  Click a price for the side preview: arrows go through its stored photos, and
+  "Deschide proprietatea" opens a new tab, so the map stays put. The property page has its own map ("Locație"). Your browser loads the background from
   OpenStreetMap; `MAP_TILE_URL=` (empty) in `.env` turns it off. Decision 0008. The **Satelit** button on either map
   switches to the cadastre agency's 2025–2026 satellite images (`MAP_SAT_URL=` empty removes it; decision 0009).
 * **Trends**: median ask, €/m² and count on the market this month; where the metre is dearest (top 10 villages);

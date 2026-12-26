@@ -310,8 +310,9 @@ details summary { cursor:pointer; color:var(--primary); font-weight:500; margin-
 .gallery .stage { position:relative; background:#111; border-radius:16px; overflow:hidden; aspect-ratio:16/9; display:flex; align-items:center; justify-content:center; }
 .gallery .stage img.main { width:100%; height:100%; object-fit:cover; display:block; }
 .gallery .stage a.full { display:flex; width:100%; height:100%; cursor:zoom-in; }
-.gallery .nav { position:absolute; top:50%; transform:translateY(-50%); width:40px; height:40px; border-radius:20px; background:var(--surface); color:var(--text); border:0; cursor:pointer; display:flex; align-items:center; justify-content:center; box-shadow:0 1px 3px rgba(0,0,0,.25); }
+.gallery .nav, .pvphoto .nav { position:absolute; top:50%; transform:translateY(-50%); width:40px; height:40px; border-radius:20px; background:var(--surface); color:var(--text); border:0; cursor:pointer; display:flex; align-items:center; justify-content:center; box-shadow:0 1px 3px rgba(0,0,0,.25); }
 .gallery .prev { left:12px; } .gallery .next { right:12px; }
+.pvphoto .prev { left:10px; } .pvphoto .next { right:10px; } .pvphoto .nav { width:36px; height:36px; }
 .gallery .expand { position:absolute; top:12px; right:12px; width:40px; height:40px; border-radius:20px; background:var(--surface); border:0; display:flex; align-items:center; justify-content:center; cursor:pointer; box-shadow:0 1px 3px rgba(0,0,0,.25); }
 .gallery .count { left:12px; right:auto; bottom:12px; }
 .gallery .src999 { position:absolute; left:12px; top:12px; background:rgba(23,29,27,.8); color:#fff; font-size:12px; padding:2px 8px; border-radius:6px; }

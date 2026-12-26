@@ -43,6 +43,7 @@ _Last updated: 2026-12-26_
   a pin; a location map on each property page. No new 999 requests. Checked in Chromium (desktop and phone) on
   fabricated data; not yet seen on Dima's real data, so the share of ads with a real pin is unknown.
 - Satellite view on both maps (decision 0009): the "Satelit" button, remembered in the browser.
+- Side preview (list and map): arrows through all stored photos. From the map, a property opens in a new tab.
 - Fixed: `sel=` ignored ads not grouped yet (negative key); phone pages were wider than the screen.
 
 ## Next

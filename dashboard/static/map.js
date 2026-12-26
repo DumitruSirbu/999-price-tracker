@@ -167,7 +167,7 @@
       const box = el('div', 'mappop');
       box.append(el('b', '', p.price === null ? 'Fără preț' : num(p.price) + ' €'), el('span', '', p.title),
         el('span', 'muted', p.place));
-      const a = el('a', '', 'Deschide proprietatea'); a.href = url(p);
+      const a = el('a', '', 'Deschide proprietatea'); a.href = url(p); a.target = '_blank'; a.rel = 'noopener';
       box.append(a);
       return box;
     }
