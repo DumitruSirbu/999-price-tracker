@@ -56,11 +56,16 @@ CENTROID_MIN_PINS = 5
 # Photos are still fetched for ads removed at most this many days ago, so a repost can be matched and clear a
 # "probably sold" tag (decision 0004). Older removals are likely gone from the CDN too. Same nightly budget.
 REMOVED_PHOTO_WINDOW_DAYS = 14
-# Backlog order for details and photos (Dima, 2026-12-06): land, then houses, then apartments. Removal checks
-# and brand-new ads (first seen within FRESH_AD_DAYS) still go first in every category, so "NOU" and
-# "probabil vândut" keep working everywhere while the backlog drains.
+# Order for details and photos (Dima, 2026-12-06): land, then houses, then apartments.
+# Details: removal checks and brand-new ads (first seen within FRESH_AD_DAYS) still go first in every category,
+# so "NOU" and "probabil vândut" keep working everywhere while the backlog drains.
+# Photos (Dima, 2026-12-26): strictly this order, new ads included; only just-removed ads go after everything.
 BACKFILL_ORDER = (1407, 1406, 1404)
 FRESH_AD_DAYS = 2
+# Ads in a row that fail to parse or save (then the details step stops), or photos in a row that can't be decoded
+# (then the run stops); count. One odd item is skipped; ten in a row means 999's answers or our code changed, and
+# asking for more would be wasted requests.
+MAX_CONSECUTIVE_BAD = 10
 
 
 def _f(name: str, default: float, floor: float) -> float:

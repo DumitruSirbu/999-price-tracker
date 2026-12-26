@@ -24,8 +24,8 @@ _Last updated: 2026-12-26_
 - Liquidity / "probabil vândut" (decision 0004): view listing_liquidity, audit table liquidity_event,
   removal checks first in the details queue, photos for just-removed ads. Tests in tests/test_liquidity.py.
 - Photo backfill: 5 per ad, nightly run fills the whole image budget.
-- Backlog order (Dima): land, then houses, then apartments, for details and photos. Removal checks and ads
-  first seen in the last 2 days go first in every category (config.BACKFILL_ORDER, FRESH_AD_DAYS).
+- Backlog order (Dima): land, then houses, then apartments, for details and photos. Details only: removal checks
+  and ads first seen in the last 2 days go first in every category (config.BACKFILL_ORDER, FRESH_AD_DAYS).
 
 - Phones inside free text (title, body, street, login, features) are masked as [tel] at ingest;
   `tracker scrub-phones` masks rows stored earlier (found by the dashboard thread, 2026-12-06).
@@ -44,6 +44,11 @@ _Last updated: 2026-12-26_
   fabricated data; not yet seen on Dima's real data, so the share of ads with a real pin is unknown.
 - Satellite view on both maps (decision 0009): the "Satelit" button, remembered in the browser.
 - Side preview (list and map): arrows through all stored photos. From the map, a property opens in a new tab.
+- Photos: strictly land, then houses, then apartments (Dima); new houses and apartments no longer jump ahead of land.
+- Fixed: the 25 and 26 December runs crashed in details, before any photo, on an ad without photos being refreshed
+  (NULL in images_done). One ad that can't be saved, or one unreadable photo, is now skipped instead of ending the
+  run (10 in a row still stop that step). A skipped ad stays queued for the next run. A block during details now really stops the run; before, it was
+  counted as a bad ad and the run went on (seen on 23 December, 13 ads).
 - Fixed: `sel=` ignored ads not grouped yet (negative key); phone pages were wider than the screen.
 
 ## Next

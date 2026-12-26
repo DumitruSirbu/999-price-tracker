@@ -19,13 +19,20 @@ MAX_SIDE = 1024
 WEBP_QUALITY = 78
 
 
+class UnreadablePhoto(Exception):
+    """The downloaded bytes are not a picture we can decode. Hashing and storage errors are ours, not this."""
+
+
 def _signed64(h: imagehash.ImageHash) -> int:
     v = int(str(h), 16)
     return v - (1 << 64) if v >= (1 << 63) else v
 
 
 def process(raw: bytes) -> tuple[bytes, dict]:
-    img = Image.open(io.BytesIO(raw)).convert("RGB")
+    try:
+        img = Image.open(io.BytesIO(raw)).convert("RGB")
+    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as e:
+        raise UnreadablePhoto(type(e).__name__) from e
     meta = {
         "sha256": hashlib.sha256(raw).hexdigest(),
         "phash": _signed64(imagehash.phash(img)),
@@ -112,12 +119,11 @@ def fetch_images(conn, client: Client, settings: Settings, limit_listings: int) 
            -- just-removed ads last: what the CDN answers for a deleted ad's photo is unverified, and a 403
            -- there counts as a block and ends the run (decision 0004)
            ORDER BY (removed_at IS NOT NULL),
-                    (first_seen_at > now() - %s * interval '1 day') DESC,   -- new ads first (repost matching)
-                    array_position(%s::int[], subcategory_id) NULLS LAST,  -- then land, houses, apartments
+                    array_position(%s::int[], subcategory_id) NULLS LAST,  -- land, houses, apartments; newest first in each
                     first_seen_at DESC LIMIT %s""",
-        (config.REMOVED_PHOTO_WINDOW_DAYS, config.FRESH_AD_DAYS, list(config.BACKFILL_ORDER),
-         limit_listings)).fetchall()
+        (config.REMOVED_PHOTO_WINDOW_DAYS, list(config.BACKFILL_ORDER), limit_listings)).fetchall()
     stats = {"listings": 0, "downloaded": 0, "reused": 0, "missing": 0}
+    bad_in_a_row = 0
     for r in rows:
         names = (r["names"] or [])[: settings.images_per_listing]
         try:
@@ -130,7 +136,18 @@ def fetch_images(conn, client: Client, settings: Settings, limit_listings: int) 
                                      "ON CONFLICT DO NOTHING", (name,))
                         stats["missing"] += 1
                         continue
-                    data, m = process(raw)
+                    try:
+                        data, m = process(raw)
+                        bad_in_a_row = 0
+                    except UnreadablePhoto as e:  # skip this photo, not the whole run
+                        bad_in_a_row += 1
+                        if bad_in_a_row >= config.MAX_CONSECUTIVE_BAD:
+                            raise
+                        log.warning("photo %s: unreadable: %s", name, e)
+                        conn.execute("INSERT INTO photo (source_name, failed, fetched_at) VALUES (%s,true,now()) "
+                                     "ON CONFLICT DO NOTHING", (name,))
+                        stats["unreadable"] = stats.get("unreadable", 0) + 1
+                        continue
                     key = f"{m['sha256'][:2]}/{m['sha256']}.webp"
                     dup = conn.execute("SELECT storage_key FROM photo WHERE sha256=%s AND storage_key IS NOT NULL "
                                        "LIMIT 1", (m["sha256"],)).fetchone()
