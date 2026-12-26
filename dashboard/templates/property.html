@@ -2,6 +2,7 @@
 {% from "_icons.html" import i, star_button %}
 {% block title %}{{ g.price_eur|eur }} · {{ g.locality or '' }} · 999 tracker{% endblock %}
 {% block bodyclass %}has-actionbar{% endblock %}
+{% block head %}{% if loc %}{% include "_maphead.html" %}{% endif %}{% endblock %}
 {% block main %}
 {% set unit = 'ar' if g.subcategory_id == LAND else 'm²' %}
 {% set catname = SUBCATEGORIES.get(g.subcategory_id, 'Listă') %}
@@ -14,7 +15,7 @@
     {% set r = g %}{% include "_exit.html" %}
   </h1>
   <p class="addr">{{ i('pin', 18) }} {{ g.street or '' }}{% if extra.house_no %} {{ extra.house_no }}{% endif %}{% if g.street %}, {% endif %}{{ g.locality or '?' }}{% if g.sector %}, {{ g.sector }}{% endif %}{% if g.region and g.region != g.locality %}, {{ g.region }}{% endif %}
-    {% if g.lat %} · <a href="https://www.openstreetmap.org/?mlat={{ g.lat }}&amp;mlon={{ g.lon }}#map=17/{{ g.lat }}/{{ g.lon }}" target="_blank" rel="noopener">Vezi pe hartă</a>{% if g.geo_source != 'pin' %} <span class="muted small">(aproximativ)</span>{% endif %}{% endif %}</p>
+    {% if loc %} · <a href="#loc">Vezi pe hartă</a>{% if not loc.exact %} <span class="muted small">(aproximativ)</span>{% endif %}{% endif %}</p>
 </header>
 {% if msg %}<p class="flash">{{ msg }}</p>{% endif %}
 
@@ -45,6 +46,20 @@
   {% if extra.body_ro or extra.body_ru %}
   <section class="box"><h2>Descriere</h2><div class="bodytext">{{ extra.body_ro or extra.body_ru }}</div></section>
   {% endif %}
+
+  <section class="box" id="loc">
+    <h2>Locație</h2>
+    {% if loc %}
+    {% if not loc.exact %}<p class="approxnote">{{ i('info', 18) }}<span><b>Locație aproximativă.</b> {{ 'Vânzătorul nu a pus un pin pe hartă' if g.has_details else 'Detaliile anunțului nu sunt descărcate încă' }}, așa că cercul arată doar centrul localității {{ g.locality }}.</span></p>{% endif %}
+    <div class="mapbox"><div id="propmap" class="map prop" role="region" aria-label="Locația proprietății" data-lat="{{ loc.lat }}" data-lon="{{ loc.lon }}" data-radius="{{ loc.radius_m }}"
+      data-tiles="{{ TILE_URL }}" data-attribution="{{ TILE_ATTRIBUTION }}"></div></div>
+    {% set lotq = ('&lot=' ~ (g.lot_type or 'unknown')) if g.subcategory_id == LAND else '' %}
+    <p class="maplinks">
+      <a class="btn tonal" href="/map?cat={{ g.subcategory_id }}{{ lotq }}&amp;sel={{ gkey }}&amp;near=1">{{ i('pin', 18) }} Vezi ce e în jur</a>
+      <a class="textbtn" href="https://www.google.com/maps/search/?api=1&amp;query={{ loc.lat }},{{ loc.lon }}" target="_blank" rel="noopener noreferrer">{{ i('external', 18) }} Google Maps (satelit)</a>
+    </p>
+    {% else %}<p class="muted">Nu știm încă unde e: anunțul nu are pin, iar localitatea nu e în lista noastră.</p>{% endif %}
+  </section>
 
   <section class="box" id="ads">
     <h2 class="split">Anunțuri grupate <span class="muted">{{ ads|length }}</span></h2>

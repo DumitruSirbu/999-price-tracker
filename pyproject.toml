@@ -30,7 +30,7 @@ packages = ["tracker", "dashboard"]
 
 [tool.setuptools.package-data]
 tracker = ["schema.sql", "places.csv"]
-dashboard = ["sql/*.sql", "templates/*.html", "static/*", "static/fonts/*"]
+dashboard = ["sql/*.sql", "templates/*.html", "static/*", "static/fonts/*", "static/vendor/*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

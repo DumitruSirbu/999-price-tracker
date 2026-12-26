@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import i %}
-{% block title %}{{ SUBCATEGORIES[f.cat] }} · 999 tracker{% endblock %}
+{% block title %}{{ 'Hartă: ' ~ SUBCATEGORIES[f.cat]|lower if mapmode else SUBCATEGORIES[f.cat] }} · 999 tracker{% endblock %}
+{% block head %}{% if mapmode %}{% include "_maphead.html" %}{% endif %}{% endblock %}
 {% block main %}
 {% set land = f.cat == LAND %}
 {% set apt = f.cat == 1404 %}
@@ -14,10 +15,16 @@
 {%- endmacro %}
 
 <header class="pagehead">
-  <h1>{{ SUBCATEGORIES[f.cat] }} <span class="sub">{{ res.total|num }} {{ 'proprietăți' if res.total != 1 else 'proprietate' }}</span></h1>
+  <h1>{{ 'Hartă' if mapmode else SUBCATEGORIES[f.cat] }} <span class="sub">{{ res.total|num }} {{ 'proprietăți' if res.total != 1 else 'proprietate' }}</span></h1>
   <label class="searchbox">{{ i('search') }}<input type="search" name="q" form="ff" value="{{ f.q or '' }}" placeholder="Caută în text, ex. autonomă" aria-label="Caută în textul anunțurilor"></label>
   <a class="iconbtn mobile-only" href="#" data-open-search aria-label="Caută">{{ i('search') }}</a>
 </header>
+
+{% if mapmode %}
+<nav class="seg catseg" aria-label="Categorie">
+  {% for id, name in SUBCATEGORIES.items() %}<a href="/map?cat={{ id }}" class="{% if f.cat == id %}on{% endif %}"{% if f.cat == id %} aria-current="true"{% endif %}>{{ i(CAT_ICON[id], 18) }}<span>{{ name }}</span></a>{% endfor %}
+</nav>
+{% endif %}
 
 {% set tab_all = not f.new_days and not f.repost_days and f.exit != 'fast' %}
 <nav class="tabs" aria-label="Mișcare pe piață">
@@ -56,12 +63,14 @@
     <a class="fpill{% if f.photos_only %} sel{% endif %}" href="{{ qs(photos=none if f.photos_only else '1', page=none) }}">{{ i('check', 18) if f.photos_only else i('camera', 18) }}<span>Doar cu poze</span></a>
   </div>
   <div class="viewctl">
-    <label class="sortsel" title="Sortare">{{ i('sort', 18) }}
+    {% if not mapmode %}<label class="sortsel" title="Sortare">{{ i('sort', 18) }}
       <select name="sort" form="ff" aria-label="Sortare" data-autosubmit>{% for k, v in sorts.items() %}<option value="{{ k }}"{% if k == f.sort %} selected{% endif %}>{{ v[0] }}</option>{% endfor %}</select>
-    </label>
+    </label>{% endif %}
     <div class="seg" role="group" aria-label="Mod de afișare">
-      <a href="{{ qs(view='list', page=none) }}" class="{% if f.view == 'list' %}on{% endif %}"{% if f.view == 'list' %} aria-current="true"{% endif %}>{{ i('list', 18) }}<span>Listă</span></a>
-      <a href="{{ qs(view='cards', page=none) }}" class="{% if f.view == 'cards' %}on{% endif %}"{% if f.view == 'cards' %} aria-current="true"{% endif %}>{{ i('grid', 18) }}<span>Carduri</span></a>
+      {% set as_list = not mapmode and f.view == 'list' %}{% set as_cards = not mapmode and f.view == 'cards' %}
+      <a href="/{{ qs(cat=f.cat, view='list', page=none) }}" class="{% if as_list %}on{% endif %}"{% if as_list %} aria-current="true"{% endif %}>{{ i('list', 18) }}<span>Listă</span></a>
+      <a href="/{{ qs(cat=f.cat, view='cards', page=none) }}" class="v-cards{% if as_cards %} on{% endif %}"{% if as_cards %} aria-current="true"{% endif %}>{{ i('grid', 18) }}<span>Carduri</span></a>
+      <a href="/map{{ qs(cat=f.cat, page=none, nopin=none, panel=none) }}" class="{% if mapmode %}on{% endif %}"{% if mapmode %} aria-current="true"{% endif %}>{{ i('pin', 18) }}<span>Hartă</span></a>
     </div>
   </div>
 </div>
@@ -75,6 +84,10 @@
 </div>
 {% endif %}
 
+{% if f.nopin %}
+<div class="banner">{{ i('pin') }}<div class="grow">Doar proprietățile din {{ f.nopin.split('::')[1] }} fără pin exact pe hartă.</div>
+  <a href="{{ qs(nopin=none, page=none) }}">Arată toate</a></div>
+{% endif %}
 {% if res.hidden_no_details or res.undecided %}
 <div class="banner">{{ i('info') }}
   <div class="grow">
@@ -90,14 +103,15 @@
 
 <div class="workspace{% if drawer_open or sel %} with-panel{% endif %}">
 <section class="results">
-  {% if not res.rows %}
+  {% if mapmode %}{% include "_map.html" %}
+  {% elif not res.rows %}
   <div class="empty">{{ i('search', 24) }}<h3>Nicio proprietate nu corespunde filtrelor</h3><p>Scoate un filtru sau lărgește intervalul de preț.</p>
     <a class="btn tonal" href="/?cat={{ f.cat }}&amp;view={{ f.view }}">Resetează filtrele</a></div>
   {% elif f.view == 'list' %}{% include "_table.html" %}
   {% else %}
   <div class="cards">{% for r in res.rows %}{% include "_card.html" %}{% endfor %}</div>
   {% endif %}
-  {% if pages > 1 %}
+  {% if pages > 1 and not mapmode %}
   <nav class="pager" aria-label="Pagini">
     <span>Pagina {{ page }} din {{ pages }}</span>
     {% if page > 1 %}<a class="iconbtn" href="{{ qs(page=page-1) }}" aria-label="Pagina anterioară">{{ i('left') }}</a>{% else %}<span class="iconbtn off">{{ i('left') }}</span>{% endif %}
@@ -110,9 +124,11 @@
 <aside class="panel" id="preview"{% if not sel %} hidden{% endif %}>{% if sel %}{% include "_preview.html" %}{% endif %}</aside>
 
 <aside class="panel drawer" id="drawer"{% if not drawer_open %} hidden{% endif %}>
-<form id="ff" method="get" action="/" data-count-url="/count">
+<form id="ff" method="get" action="{{ base }}" data-count-url="/count">
   <input type="hidden" name="cat" value="{{ f.cat }}">
   <input type="hidden" name="view" value="{{ f.view }}">
+  {% if mapmode %}<input type="hidden" name="sort" value="{{ f.sort }}">{% endif %}
+  {% if f.nopin %}<input type="hidden" name="nopin" value="{{ f.nopin }}">{% endif %}
   <div class="panelhead" id="f-top"><h2>Filtre</h2><a class="iconbtn" href="{{ qs(panel=none) }}" data-panel-close aria-label="Închide">{{ i('close') }}</a></div>
   <div class="drawerbody">
   <fieldset class="range" id="f-price"><legend>Preț</legend>
@@ -179,7 +195,7 @@
   </details>
   </div>
   <div class="drawerfoot">
-    <a href="/?cat={{ f.cat }}&amp;view={{ f.view }}" class="textbtn">Resetează</a>
+    <a href="{{ base }}?cat={{ f.cat }}&amp;view={{ f.view }}" class="textbtn">Resetează</a>
     <button type="submit" class="btn primary" data-count-label>Arată {{ res.total|num }} {{ 'proprietăți' if res.total != 1 else 'proprietate' }}</button>
   </div>
 </form>

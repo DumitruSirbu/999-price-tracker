@@ -140,6 +140,10 @@ login page and for Basic auth alike; restarting the dashboard clears the lock.
 * **Property page**: photo gallery (arrows, ← → keys, thumbnails; photos the scraper stored, read from R2 with its
   credentials, or for ads not stored yet your browser loads them from 999's CDN; `PHOTO_FALLBACK_999=0` turns that off), price history of every ad of the property, 999's own history, details, your
   favourite/status/note, and "same object" / "not the same object" fixes (applied at the next scraper run).
+* **Map** (Hartă in the sidebar, or the switch next to the list): the same filters on a map. Price labels are the
+  sellers' own pins; dashed "≈ N" badges count properties without one at their village centre and link to that list.
+  Click a price for the side preview. The property page has its own map ("Locație"). Your browser loads the background from
+  OpenStreetMap; `MAP_TILE_URL=` (empty) in `.env` turns it off. Decision 0008.
 * **Trends**: median ask, €/m² and count on the market this month; where the metre is dearest (top 10 villages);
   the monthly line (€/m², price or count; stock on the market, one vote per property) from the second month on.
   Add up to 3 raions, villages or Chișinău sectors to compare them as lines.
