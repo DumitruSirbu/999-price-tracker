@@ -32,6 +32,7 @@
     {% if cov %}
     <div class="covbox">
       <div class="covtitle">{{ cov.ads|num }} anunțuri active</div>
+      <div class="covtotal">din {{ cov.total|num }} în total</div>
       <div class="covsub">Ultima trecere: {{ cov.last_sweep|date }}</div>
       {% for label, n in [("Cu detalii", cov.detailed), ("Cu poze", cov.with_photos)] %}
       <div class="covrow"><span>{{ label }}</span><span>{{ n|num }}</span></div>
