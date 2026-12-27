@@ -65,3 +65,40 @@ def test_images_order(monkeypatch):
             done = {r["id"] for r in conn.execute("SELECT id FROM listing WHERE images_done")}
             order.append((done - set(order)).pop())
         assert order == [3, 5, 2, 4, 1]    # old land before a brand-new house or apartment
+
+
+class RecordingPhotos(NoPhotos):
+    def __init__(self):
+        super().__init__()
+        self.requested = []
+
+    def image(self, name):
+        self.requested.append(name)
+        return None
+
+
+def test_images_skip_empty_names(monkeypatch):
+    """999 lists empty strings among real photo names; requesting one stopped the 2026-12-27 run."""
+    from psycopg.types.json import Jsonb
+
+    from tracker.config import Settings
+    from tracker.images import fetch_images
+    monkeypatch.setenv("IMAGE_LOCAL_DIR", "/tmp/tracker-test-images")
+    with db.connect(URL) as conn:
+        conn.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;"); conn.commit()
+        db.init_schema(conn)
+        names = ["", "a.jpg", "  ", None, "b.jpg", ""]
+        conn.execute("""INSERT INTO listing (id, subcategory_id, detail_fetched_at, features)
+                        VALUES (1, 1404, now(), %s)""", (Jsonb({"14": {"value": names}}),))
+        conn.commit()
+        client = RecordingPhotos()
+        fetch_images(conn, client, Settings(), 1)
+        assert client.requested == ["a.jpg", "b.jpg"]
+        assert conn.execute("SELECT images_done FROM listing WHERE id=1").fetchone()["images_done"]
+
+
+def test_usable_photo_names_rejects_non_lists():
+    from tracker.images import usable_photo_names
+    assert usable_photo_names(None) == []
+    assert usable_photo_names("a.jpg") == []
+    assert usable_photo_names(["x/../y.jpg", "ok.jpg"]) == ["ok.jpg"]

@@ -109,6 +109,15 @@ def upload_local_to_s3(conn, settings: Settings) -> dict:
     return {"uploaded": done, "missing_locally": missing}
 
 
+def usable_photo_names(raw: object) -> list[str]:
+    """The photo filenames worth requesting. 999 sometimes lists empty strings among the real names; requesting
+    one fetches the bare image directory, which answers with a page instead of a picture and counts as a hard
+    error (three end the run, 2026-12-27). Anything that is not a plain non-empty filename is skipped."""
+    if not isinstance(raw, list):
+        return []
+    return [n.strip() for n in raw if isinstance(n, str) and n.strip() and "/" not in n]
+
+
 def fetch_images(conn, client: Client, settings: Settings, limit_listings: int) -> dict:
     store = Storage(settings)
     rows = conn.execute(
@@ -125,7 +134,7 @@ def fetch_images(conn, client: Client, settings: Settings, limit_listings: int) 
     stats = {"listings": 0, "downloaded": 0, "reused": 0, "missing": 0}
     bad_in_a_row = 0
     for r in rows:
-        names = (r["names"] or [])[: settings.images_per_listing]
+        names = usable_photo_names(r["names"])[: settings.images_per_listing]
         try:
             for pos, name in enumerate(names):
                 ph = conn.execute("SELECT id FROM photo WHERE source_name=%s", (name,)).fetchone()
