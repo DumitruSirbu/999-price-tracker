@@ -387,7 +387,9 @@ def coverage(conn) -> dict:
         """SELECT count(*) AS ads, count(*) FILTER (WHERE detail_fetched_at IS NOT NULL) AS detailed,
                   count(*) FILTER (WHERE images_done) AS with_photos,
                   count(DISTINCT property_id) AS properties, min(first_seen_at) AS since,
-                  max(last_seen_at) AS last_sweep
+                  max(last_seen_at) AS last_sweep,
+                  -- every ad ever stored in the area, gone ones included
+                  (SELECT count(*) FROM listing WHERE in_scope IS NOT FALSE) AS total
            FROM listing WHERE removed_at IS NULL AND in_scope IS NOT FALSE""").fetchone()
 
 

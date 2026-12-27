@@ -118,6 +118,13 @@ def conn():
 
 
 @needs_db
+def test_coverage_total_keeps_gone_ads_in_scope(conn):
+    cov = queries.coverage(conn)
+    assert cov["ads"] == 4       # 102, 103, 104, 106
+    assert cov["total"] == 5     # plus the gone 101; 105 is outside the area
+
+
+@needs_db
 def test_reposts_collapse_into_one_group_with_drop(conn):
     res = queries.search(conn, Filters.parse(QueryParams("strict=1")))
     by = {r["gkey"]: r for r in res["rows"]}
